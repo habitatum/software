@@ -7,7 +7,7 @@ import { useProyectoActual } from '@/lib/useProyectoActual';
 import { crearClienteSupabase } from '@/lib/supabaseClient';
 import { formatoPesos } from '@/lib/calculosOC';
 import { compartirOAbrirArchivo } from '@/lib/compartirArchivo';
-import { valoresOtrosi, adicionOtrosi } from '@/lib/otrosiContrato';
+import { valoresOtrosi, adicionOtrosi, modeloOtrosi, entradaModelo } from '@/lib/otrosiContrato';
 import NavBar from '@/components/NavBar';
 
 // ============================================================
@@ -33,6 +33,16 @@ function Seccion({ titulo, nota, children }) {
       </div>
       {children}
     </section>
+  );
+}
+
+// Texto tal como sale en el PDF (automático: lo arma la App con los datos del contrato y de esta pantalla).
+function EnPdf({ donde, children }) {
+  return (
+    <div className="bg-neutral-50 border border-dashed rounded p-3 text-xs text-neutral-700 space-y-1">
+      <p className="text-[10px] uppercase tracking-wide text-neutral-500">Así sale en el PDF · {donde}</p>
+      {children}
+    </div>
   );
 }
 
@@ -116,6 +126,35 @@ export default function PaginaOtrosi() {
     const adicion = adicionOtrosi([...asignados, ...nuevos], estado === 'FIRMADO' ? datos.otrosi.cambios : cambios);
     return valoresOtrosi(datos.contrato, adicion, datos.previos);
   }, [datos, f, itemsContrato, estado]);
+
+  // Vista previa del documento con lo que hay en pantalla (mismo modelo que el PDF).
+  const m = useMemo(() => {
+    if (!datos || !f) return null;
+    try {
+      if (estado !== 'BORRADOR' && datos.otrosi) return modeloOtrosi(entradaModelo(datos));
+      const asignados = itemsContrato.filter((i) => f.asignados.includes(i.id));
+      const nuevos = f.nuevos.filter((n) => String(n.descripcion).trim()).map((n) => ({ ...n, cantidad: num(n.cantidad), valor_unitario: num(n.valor_unitario) }));
+      const cambios = f.cambios.map((c) => {
+        const it = itemsContrato.find((i) => i.id === c.item_id);
+        return it ? { item_id: it.id, codigo: it.codigo, descripcion: it.descripcion, unidad: it.unidad, cantidad_anterior: num(it.cantidad), valor_unitario_anterior: num(it.valor_unitario), cantidad_nueva: num(c.cantidad_nueva), valor_unitario_nuevo: num(c.valor_unitario_nuevo) } : null;
+      }).filter(Boolean);
+      const oc = anticipos.find((a) => a.id === f.anticipo_oc_id) || (datos.anticipo_oc?.id === f.anticipo_oc_id ? { ...datos.anticipo_oc, subtotal: datos.anticipo_oc.valor } : null);
+      return modeloOtrosi(entradaModelo({
+        ...datos,
+        items: [...asignados, ...nuevos],
+        anticipo_oc: oc ? { folio: oc.folio, valor: oc.subtotal } : null,
+        anticipos_previos: num(datos.anticipos_previos) + (datos.anticipo_oc && datos.anticipo_oc.id !== f.anticipo_oc_id ? num(datos.anticipo_oc.valor) : 0) - (oc && oc.id !== datos.anticipo_oc?.id ? num(oc.subtotal) : 0),
+        otrosi: {
+          ...datos.otrosi, fecha_firma: f.fecha_firma, lugar_firma: f.lugar_firma, motivo: f.motivo, cambios,
+          nueva_fecha_terminacion: f.prorroga ? f.nueva_fecha_terminacion : null, anticipo_pct: num(f.anticipo_pct),
+          garantias: f.garantias.filter((g) => g.activa).map((g) => ({ ...g, pct: num(g.pct) })),
+          clausulas: f.clausulas,
+        },
+      }));
+    } catch { return null; }
+  }, [datos, f, itemsContrato, anticipos, estado]);
+  const cl = (t) => m?.clausulas.find((c) => c.titulo === t);
+  const tituloCl = (t, alterno) => { const c = cl(t); return c ? `CLÁUSULA ${c.ordinal}. ${c.titulo}` : alterno; };
 
   if (cargando || !usuario) return null;
   if (!datos || !f) return (<div><NavBar usuario={usuario} proyecto={proyecto} /><main className="p-8">{error || 'Cargando…'}</main></div>);
@@ -262,19 +301,36 @@ export default function PaginaOtrosi() {
         {estado === 'FIRMADO' && <p className="text-xs text-green-900 bg-green-50 border border-green-200 rounded p-3">Otrosí firmado: bloqueado. Su valor ya está sumado al valor vigente del contrato.</p>}
         {estado === 'GENERADO' && esAdmin && <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded p-3">Generado. Si guarda cambios vuelve a Borrador y debe generarlo otra vez. Cuando esté firmado, suba el escaneado abajo.</p>}
 
-        <Seccion titulo="1. Datos del otrosí">
+        <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">
+          La pantalla sigue el orden del documento. Los campos en blanco los llena usted; los recuadros punteados muestran el texto
+          que la App arma sola, tal como saldrá en el PDF.
+        </p>
+
+        <Seccion titulo="I. Partes" nota="Automático: sale del documento del contrato (contratante y contratista).">
+          {m && <EnPdf donde="I. PARTES"><p>{m.partes}</p></EnPdf>}
+        </Seccion>
+
+        <Seccion titulo="II. Consideraciones" nota="La 1 y la última son automáticas. El motivo es la consideración 2 y se imprime precedido de “Que…”.">
+          {m && <EnPdf donde="II. CONSIDERACIONES · punto 1"><p>1. {m.consideraciones[0]}</p></EnPdf>}
+          <label className="text-sm space-y-1 block"><span className="text-xs text-neutral-500">Motivo (consideración 2). Escríbalo sin “Que”: la App lo agrega.</span>
+            <textarea disabled={bloqueado} rows={3} value={f.motivo} onChange={(e) => set('motivo', e.target.value)} className={CAMPO}
+              placeholder="el Contratante requiere ampliar el alcance del Contrato con …" /></label>
+          {m && <EnPdf donde="II. CONSIDERACIONES · completo">{m.consideraciones.map((t, i) => <p key={i}>{i + 1}. {t}</p>)}</EnPdf>}
+        </Seccion>
+
+        <Seccion titulo="III. Condiciones del otrosí" nota="Usted pone el lugar y la fecha de firma; el resto del cuadro es automático.">
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="text-sm space-y-1"><span className="text-xs text-neutral-500">Fecha de firma</span>
               <input type="date" disabled={bloqueado} value={f.fecha_firma} onChange={(e) => set('fecha_firma', e.target.value)} className={CAMPO} /></label>
             <label className="text-sm space-y-1"><span className="text-xs text-neutral-500">Lugar de firma</span>
               <input disabled={bloqueado} value={f.lugar_firma} onChange={(e) => set('lugar_firma', e.target.value)} className={CAMPO} /></label>
           </div>
-          <label className="text-sm space-y-1 block"><span className="text-xs text-neutral-500">Motivo (se imprime como consideración: "Que …")</span>
-            <textarea disabled={bloqueado} rows={3} value={f.motivo} onChange={(e) => set('motivo', e.target.value)} className={CAMPO}
-              placeholder="el Contratante requiere ampliar el alcance del Contrato con …" /></label>
+          {m && <EnPdf donde="III. CONDICIONES DEL OTROSÍ">{m.condiciones.map(([a, b]) => <p key={a}><span className="text-neutral-500">{a}:</span> {b}</p>)}</EnPdf>}
         </Seccion>
 
-        <Seccion titulo="2. Ítems" nota="Adicionales del contrato que entran en este otrosí, ítems nuevos y cambios de cantidad o valor de ítems existentes.">
+        <h2 className="text-sm font-semibold text-neutral-600 pt-2">IV. CLÁUSULAS</h2>
+
+        <Seccion titulo={tituloCl('ADICIÓN DEL ALCANCE', 'Adición del alcance')} nota="Los ítems que marque o cree aquí forman la tabla del Anexo 1 (A: ítems que se adicionan; B: ítems del contrato que se modifican).">
           <div>
             <p className="text-xs font-medium text-neutral-600 mb-1">Adicionales del contrato</p>
             {adicionales.length === 0 ? <p className="text-xs text-neutral-500">No hay ítems adicionales libres en este contrato.</p> : (
@@ -349,10 +405,11 @@ export default function PaginaOtrosi() {
             })}
             {!bloqueado && <button type="button" onClick={() => set('cambios', [...f.cambios, { item_id: '', cantidad_nueva: '', valor_unitario_nuevo: '' }])} className="text-xs border rounded px-2 py-1">+ Cambio de ítem</button>}
           </div>
+          {cl('ADICIÓN DEL ALCANCE') && <EnPdf donde={tituloCl('ADICIÓN DEL ALCANCE')}>{cl('ADICIÓN DEL ALCANCE').parrafos.map((p, i) => <p key={i}>{p}</p>)}</EnPdf>}
         </Seccion>
 
         {calc && (
-          <Seccion titulo="3. Valor" nota="El impuesto se calcula sobre el valor acumulado del contrato; el valor inicial no cambia.">
+          <Seccion titulo={tituloCl('VALOR', 'Valor')} nota="Automático: sale de los ítems. El impuesto se calcula sobre el valor acumulado; el valor inicial no cambia.">
             <div className="text-sm space-y-1">
               <div className="flex justify-between"><span>Valor inicial del contrato</span><span>{formatoPesos(calc.total_inicial)}</span></div>
               {calc.total_anteriores !== 0 && <div className="flex justify-between"><span>Otrosíes anteriores</span><span>{formatoPesos(calc.total_anteriores)}</span></div>}
@@ -361,20 +418,22 @@ export default function PaginaOtrosi() {
               <div className="flex justify-between font-semibold"><span>Valor de este otrosí</span><span>{formatoPesos(calc.total)}</span></div>
               <div className="flex justify-between font-semibold bg-hueso rounded px-2 py-1"><span>Valor vigente del contrato</span><span>{formatoPesos(calc.total_vigente)}</span></div>
             </div>
+            {cl('VALOR') && <EnPdf donde={tituloCl('VALOR')}>{cl('VALOR').parrafos.map((p, i) => <p key={i}>{p}</p>)}</EnPdf>}
           </Seccion>
         )}
 
-        <Seccion titulo="4. Plazo">
+        <Seccion titulo={tituloCl('PLAZO', 'Plazo')}>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" disabled={bloqueado} checked={f.prorroga} onChange={(e) => set('prorroga', e.target.checked)} /> Prorrogar el plazo
           </label>
           {f.prorroga ? (
             <label className="text-sm space-y-1 block max-w-xs"><span className="text-xs text-neutral-500">Nueva fecha de terminación</span>
               <input type="date" disabled={bloqueado} value={f.nueva_fecha_terminacion} onChange={(e) => set('nueva_fecha_terminacion', e.target.value)} className={CAMPO} /></label>
-          ) : <p className="text-xs text-neutral-500">Sin prórroga: {datos.documento?.campos?.plazo || 'el plazo del contrato no se modifica'}.</p>}
+          ) : null}
+          {cl('PLAZO') && <EnPdf donde={tituloCl('PLAZO')}>{cl('PLAZO').parrafos.map((p, i) => <p key={i}>{p}</p>)}</EnPdf>}
         </Seccion>
 
-        <Seccion titulo="5. Anticipo adicional" nota="% sobre la adición antes de impuestos. Enlace una orden de anticipo existente o créela aquí.">
+        <Seccion titulo={tituloCl('ANTICIPO ADICIONAL', 'Anticipo adicional (opcional)')} nota="% sobre la adición antes de impuestos. Si lo deja en 0 y sin orden, esta cláusula no sale en el documento.">
           <div className="grid sm:grid-cols-3 gap-3 items-end">
             <label className="text-sm space-y-1"><span className="text-xs text-neutral-500">% anticipo adicional</span>
               <input type="number" disabled={bloqueado} value={f.anticipo_pct} onChange={(e) => set('anticipo_pct', e.target.value)} className={CAMPO} placeholder="0" /></label>
@@ -393,9 +452,10 @@ export default function PaginaOtrosi() {
               {trabajando === 'anticipo' ? 'Creando…' : `Crear orden de anticipo por ${formatoPesos(anticipoSugerido)}`}
             </button>
           )}
+          {cl('ANTICIPO ADICIONAL') && <EnPdf donde={tituloCl('ANTICIPO ADICIONAL')}>{cl('ANTICIPO ADICIONAL').parrafos.map((p, i) => <p key={i}>{p}</p>)}</EnPdf>}
         </Seccion>
 
-        <Seccion titulo="6. Pólizas" nota="Amparos que se amplían al valor vigente (anticipo: al total de anticipos). Suba el anexo de la aseguradora cuando lo tenga.">
+        <Seccion titulo={tituloCl('GARANTÍAS', 'Garantías (pólizas)')} nota="Marque los amparos que se amplían: salen en la tabla de esta cláusula con el nuevo valor asegurado. Si no marca ninguno, la cláusula no sale.">
           <div className="space-y-1">
             {f.garantias.map((g, j) => {
               const setG = (c, v) => set('garantias', f.garantias.map((x, q) => (q === j ? { ...x, [c]: v } : x)));
@@ -411,6 +471,12 @@ export default function PaginaOtrosi() {
               );
             })}
           </div>
+          {cl('GARANTÍAS') && (
+            <EnPdf donde={tituloCl('GARANTÍAS')}>
+              {cl('GARANTÍAS').parrafos.map((p, i) => <p key={i}>{p}</p>)}
+              {m.garantias.map((g) => <p key={g.amparo}>· {g.amparo}: {g.pct} de {g.base.toLowerCase()} = {g.valor} · {g.vigencia}</p>)}
+            </EnPdf>
+          )}
           <div className="flex flex-wrap items-center gap-2 border-t pt-3">
             {o.polizas_path ? <button onClick={() => ver(o.polizas_path)} className="text-sm border border-green-300 text-green-800 rounded px-3 py-1.5">Ver anexo de pólizas</button>
               : <span className="text-xs text-amber-800">Anexo de pólizas pendiente.</span>}
@@ -425,14 +491,18 @@ export default function PaginaOtrosi() {
           </div>
         </Seccion>
 
-        <Seccion titulo="7. Cláusulas particulares" nota='Siempre se agrega: "Las demás cláusulas del Contrato se mantienen sin modificación".'>
+        <Seccion titulo={tituloCl('CONDICIONES PARTICULARES DE ESTE OTROSÍ', 'Condiciones particulares (opcional)')} nota="Cada recuadro es un párrafo de esta cláusula. Si los deja vacíos, la cláusula no sale.">
           {f.clausulas.map((c, j) => (
             <div key={j} className="flex gap-2">
               <textarea disabled={bloqueado} rows={3} value={c} onChange={(e) => set('clausulas', f.clausulas.map((x, q) => (q === j ? e.target.value : x)))} className={CAMPO} />
               {!bloqueado && <button type="button" onClick={() => set('clausulas', f.clausulas.filter((_, q) => q !== j))} className="text-red-600 text-xs">Quitar</button>}
             </div>
           ))}
-          {!bloqueado && <button type="button" onClick={() => set('clausulas', [...f.clausulas, ''])} className="text-xs border rounded px-2 py-1">+ Cláusula</button>}
+          {!bloqueado && <button type="button" onClick={() => set('clausulas', [...f.clausulas, ''])} className="text-xs border rounded px-2 py-1">+ Párrafo</button>}
+        </Seccion>
+
+        <Seccion titulo={tituloCl('VIGENCIA DE LAS DEMÁS CLÁUSULAS', 'Vigencia de las demás cláusulas')} nota="Automática, siempre sale. Después van las firmas y el Anexo 1 con la tabla de ítems y el valor vigente.">
+          {cl('VIGENCIA DE LAS DEMÁS CLÁUSULAS') && <EnPdf donde={tituloCl('VIGENCIA DE LAS DEMÁS CLÁUSULAS')}>{cl('VIGENCIA DE LAS DEMÁS CLÁUSULAS').parrafos.map((p, i) => <p key={i}>{p}</p>)}</EnPdf>}
         </Seccion>
 
         {esAdmin && estado === 'GENERADO' && (
