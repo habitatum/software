@@ -43,6 +43,7 @@ export default function DetalleContrato() {
   const [guardando, setGuardando] = useState(false);
   const [procesandoEstado, setProcesandoEstado] = useState(false);
   const [errorEstado, setErrorEstado] = useState('');
+  const [otrosies, setOtrosies] = useState([]);
 
   async function cargar() {
     const supabase = crearClienteSupabase();
@@ -52,6 +53,8 @@ export default function DetalleContrato() {
     const { count: nCortes } = await supabase.from('cortes').select('id', { count: 'exact', head: true })
       .eq('contrato_id', id).eq('estado', 'APROBADO').neq('tipo', 'DEVOLUCION');
     setConCortes((nCortes || 0) > 0);
+    const { data: ots } = await supabase.from('contrato_otrosies').select('id, numero, estado, fecha_firma, adicion, total, nueva_fecha_terminacion').eq('contrato_id', id).order('numero');
+    setOtrosies(ots || []);
     setContrato(c);
     setAcumulados(acum);
     setOrdenes(oc || []);
@@ -65,6 +68,14 @@ export default function DetalleContrato() {
     setForm(campoFormEdicion(contrato));
     setError('');
     setEditando(true);
+  }
+
+  // 085: crea el siguiente otrosí y abre su pantalla.
+  async function nuevoOtrosi() {
+    setErrorEstado('');
+    const { data, error: err } = await crearClienteSupabase().rpc('guardar_otrosi', { p_contrato: id, p_otrosi: null, p_datos: {} });
+    if (err) { setErrorEstado(err.message); return; }
+    router.push(`/contratos/${id}/otrosies/${data}`);
   }
 
   async function guardarEdicion(e) {
@@ -193,12 +204,41 @@ export default function DetalleContrato() {
               <div><span className="text-neutral-500">Contratista: </span>{contrato.proveedores?.nombre}</div>
               <div><span className="text-neutral-500">NIT: </span>{contrato.proveedores?.nit}</div>
               <div><span className="text-neutral-500">Concepto: </span>{contrato.concepto}</div>
-              <div><span className="text-neutral-500">Valor del contrato: </span>{formatoPesos(contrato.valor_inicial)}
+              {Number(contrato.valor_vigente ?? contrato.valor_inicial) !== Number(contrato.valor_inicial) && (
+                <div className="col-span-2"><span className="text-neutral-500">Valor vigente (con otrosíes): </span><span className="font-semibold">{formatoPesos(contrato.valor_vigente)}</span></div>
+              )}
+              <div><span className="text-neutral-500">Valor inicial del contrato: </span>{formatoPesos(contrato.valor_inicial)}
                 {Number(contrato.valor_antes_impuestos ?? contrato.valor_inicial) !== Number(contrato.valor_inicial) && <span className="text-neutral-500"> (antes de impuestos {formatoPesos(contrato.valor_antes_impuestos)})</span>}
               </div>
               <div className="col-span-2"><span className="text-neutral-500">Régimen de impuestos: </span>{textoRegimen(contrato)}</div>
               <div><span className="text-neutral-500">Fecha inicio: </span>{contrato.fecha_inicio || '-'}</div>
               <div><span className="text-neutral-500">Anticipo: </span>{contrato.incluye_anticipo ? `${contrato.pct_anticipo || 0}%` : 'No'}</div>
+            </div>
+
+            {/* 085: otrosíes. El valor inicial no cambia; el vigente suma los otrosíes firmados. */}
+            <div className="bg-white rounded-lg shadow-sm border p-5 text-sm space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-medium">Otrosíes</h2>
+                {usuario.rol === 'admin' && !anulado && (
+                  <button onClick={nuevoOtrosi} className="bg-carbon text-hueso px-3 py-1.5 rounded text-sm">+ Nuevo otrosí</button>
+                )}
+              </div>
+              {otrosies.length === 0 ? <p className="text-xs text-neutral-500">Sin otrosíes.</p> : (
+                <div className="divide-y">
+                  {otrosies.map((o) => (
+                    <Link key={o.id} href={`/contratos/${id}/otrosies/${o.id}`} className="flex justify-between gap-2 py-2 hover:bg-hueso/50">
+                      <span>Otrosí No. {o.numero} · <span className={o.estado === 'FIRMADO' ? 'text-green-700' : 'text-amber-700'}>{o.estado === 'FIRMADO' ? 'Firmado' : o.estado === 'GENERADO' ? 'Generado (en trámite)' : 'Borrador (en trámite)'}</span>
+                        {o.fecha_firma ? <span className="text-neutral-500"> · {o.fecha_firma}</span> : null}
+                        {o.nueva_fecha_terminacion ? <span className="text-neutral-500"> · prórroga al {o.nueva_fecha_terminacion}</span> : null}</span>
+                      <span>{formatoPesos(o.total)}</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              <div className="border-t pt-2 space-y-1">
+                <div className="flex justify-between"><span>Valor inicial</span><span>{formatoPesos(contrato.valor_inicial)}</span></div>
+                <div className="flex justify-between font-semibold"><span>Valor vigente (inicial + otrosíes firmados)</span><span>{formatoPesos(contrato.valor_vigente ?? contrato.valor_inicial)}</span></div>
+              </div>
             </div>
 
             <SeccionCortes contrato={contrato} usuario={usuario} />

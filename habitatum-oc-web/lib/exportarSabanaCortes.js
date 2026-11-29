@@ -47,7 +47,7 @@ export async function construirLibroSabana({ m, contrato, proyecto, logoBase64, 
   const info = [
     ['Contratista', contrato.proveedores?.nombre || ''],
     ['Objeto', contrato.concepto || ''],
-    ['Valor del contrato', Number(contrato.valor_inicial) || 0],
+    ['Valor del contrato', Number(contrato.valor_vigente ?? contrato.valor_inicial) || 0],
   ];
   info.forEach(([k, v], i) => {
     const cell = ws.getCell(5 + i, 2);

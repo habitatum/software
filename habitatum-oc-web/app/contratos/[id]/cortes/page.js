@@ -39,7 +39,7 @@ export default function SabanaDeCortes() {
   }, [usuario, proyecto, id, version]);
 
   if (cargando || cargandoProyecto || !usuario || !proyecto) return null;
-  const m = d ? construirSabana({ items: d.items, cortes: d.cortes, anticipos: d.anticipos, valorContrato: d.contrato?.valor_antes_impuestos ?? d.contrato?.valor_inicial, contrato: d.contrato }) : null;
+  const m = d ? construirSabana({ items: d.items, cortes: d.cortes, anticipos: d.anticipos, valorContrato: d.contrato?.valor_vigente_antes_impuestos ?? d.contrato?.valor_antes_impuestos ?? d.contrato?.valor_inicial, contrato: d.contrato }) : null;
   const puedeCrear = usuario.rol === 'admin' || usuario.rol === 'operativo';
 
   async function descargar() {
@@ -64,7 +64,7 @@ export default function SabanaDeCortes() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <h1 className="text-2xl font-semibold">Cortes de obra · {d.contrato.numero_contrato}</h1>
-                <p className="text-sm text-neutral-500">{d.contrato.proveedores?.nombre} · {d.contrato.concepto} · Valor del contrato {formatoPesos(d.contrato.valor_inicial)}</p>
+                <p className="text-sm text-neutral-500">{d.contrato.proveedores?.nombre} · {d.contrato.concepto} · Valor del contrato {formatoPesos(d.contrato.valor_vigente ?? d.contrato.valor_inicial)}{Number(d.contrato.valor_vigente ?? d.contrato.valor_inicial) !== Number(d.contrato.valor_inicial) ? ' (vigente con otrosíes)' : ''}</p>
               </div>
               <div className="flex gap-2">
                 <button disabled={descargando} onClick={descargar} className="border border-dorado text-dorado px-4 py-2 rounded text-sm">{descargando ? 'Generando…' : 'Descargar Excel'}</button>

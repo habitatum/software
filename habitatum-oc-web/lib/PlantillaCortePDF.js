@@ -171,7 +171,7 @@ export default function PlantillaCortePDF({ d }) {
           <View style={e.bloque}>
             <Text style={e.bloqueT}>Contrato</Text>
             <Dato et="Número" va={contrato.numero_contrato} />
-            <Dato et="Valor" va={pesos(contrato.valor_inicial)} />
+            <Dato et="Valor" va={pesos(contrato.valor_vigente ?? contrato.valor_inicial)} />
             <Dato et="Anticipo" va={anticipo?.folio ? `${anticipo.folio} · ${pesos(anticipo.valor)}` : 'Sin anticipo'} />
           </View>
         </View>

@@ -269,7 +269,7 @@ export default function Contratos() {
                     )}
                   </td>
                   <td className="p-3">{c.proveedores?.nombre}</td>
-                  <td className="p-3 text-right">{formatoPesos(c.valor_inicial)}</td>
+                  <td className="p-3 text-right">{formatoPesos(c.valor_vigente ?? c.valor_inicial)}</td>
                   <td className="p-3 text-right whitespace-nowrap">
                     {infoCortes[c.id]?.conItems && (
                       <Link href={`/contratos/${c.id}/cortes`} className="inline-block border border-carbon text-carbon px-3 py-1.5 rounded text-xs whitespace-nowrap mr-2 align-middle hover:bg-hueso">

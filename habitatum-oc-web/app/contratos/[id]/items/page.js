@@ -29,6 +29,7 @@ export default function ItemsContrato() {
   const [usados, setUsados] = useState(new Set());
   const [borrados, setBorrados] = useState([]);
   const [ppto, setPpto] = useState({ caps: [], items: [] });
+  const [firmados, setFirmados] = useState(new Set()); // 085: otrosíes firmados
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [avisoImportacion, setAvisoImportacion] = useState('');
@@ -44,6 +45,8 @@ export default function ItemsContrato() {
         s.from('presupuestos').select('id').eq('proyecto_id', proyecto.id).maybeSingle(),
       ]);
       setContrato(k);
+      const { data: ots } = await s.from('contrato_otrosies').select('id').eq('contrato_id', id).eq('estado', 'FIRMADO');
+      setFirmados(new Set((ots || []).map((o) => o.id)));
       setFilas((its || []).map((i) => ({ ...i, cantidad: i.cantidad ?? '', valor_unitario: i.valor_unitario ?? '' })));
       const ids = (its || []).map((i) => i.id);
       if (ids.length) {
@@ -122,7 +125,8 @@ export default function ItemsContrato() {
   }
 
   const set = (k, campo, valor) => { const x = [...filas]; x[k] = { ...x[k], [campo]: valor }; setFilas(x); };
-  const total = filas.filter((f) => !f.es_adicional).reduce((a, f) => a + (Number(f.cantidad) || 0) * (Number(f.valor_unitario) || 0), 0);
+  // 085: con otrosíes firmados se compara contra el valor vigente (ítems base + ítems de esos otrosíes).
+  const total = filas.filter((f) => !f.es_adicional || firmados.has(f.otrosi_id)).reduce((a, f) => a + (Number(f.cantidad) || 0) * (Number(f.valor_unitario) || 0), 0);
 
   if (cargando || cargandoProyecto || !usuario || !proyecto) return null;
 
@@ -179,9 +183,9 @@ export default function ItemsContrato() {
                     </tr>
                   ))}
                   <tr className="border-t-2 border-dorado bg-hueso font-semibold">
-                    <td className="p-2" colSpan={5}>Total ítems del contrato</td>
+                    <td className="p-2" colSpan={5}>Total ítems del contrato{firmados.size ? ' (con otrosíes firmados)' : ''}</td>
                     <td className="p-2 text-right">{formatoPesos(total)}</td>
-                    <td colSpan={2} className="p-2 text-xs font-normal text-neutral-500">{Math.abs(total - Number(contrato.valor_antes_impuestos ?? contrato.valor_inicial)) > 1 ? `Difiere del valor ${regimenDiscrimina(contrato.regimen_impuesto) && contrato.regimen_impuesto !== 'SIN_IVA' ? 'antes de impuestos ' : ''}del contrato en ${formatoPesos(total - Number(contrato.valor_antes_impuestos ?? contrato.valor_inicial))}` : 'Cuadra con el contrato'}</td>
+                    <td colSpan={2} className="p-2 text-xs font-normal text-neutral-500">{Math.abs(total - Number(contrato.valor_vigente_antes_impuestos ?? contrato.valor_antes_impuestos ?? contrato.valor_inicial)) > 1 ? `Difiere del valor ${regimenDiscrimina(contrato.regimen_impuesto) && contrato.regimen_impuesto !== 'SIN_IVA' ? 'antes de impuestos ' : ''}del contrato en ${formatoPesos(total - Number(contrato.valor_vigente_antes_impuestos ?? contrato.valor_antes_impuestos ?? contrato.valor_inicial))}` : 'Cuadra con el contrato'}</td>
                   </tr>
                 </tbody>
               </table>

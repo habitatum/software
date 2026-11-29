@@ -209,7 +209,7 @@ export default function PlantillaEstadoCuentaPDF({ datos }) {
         </View>
 
         <View style={estilos.tarjetas}>
-          <Tarjeta etiqueta="Valor del contrato" valor={pesos(contrato.valor)} oscura />
+          <Tarjeta etiqueta={contrato.n_otrosies > 0 ? 'Valor vigente del contrato' : 'Valor del contrato'} valor={pesos(contrato.valor)} nota={contrato.n_otrosies > 0 ? `Inicial ${pesos(contrato.valor_inicial)} + ${contrato.n_otrosies} otrosí(es)` : undefined} oscura />
           <Tarjeta etiqueta="Ejecutado" valor={pesos(totales.ejecutado)} nota={`${pct.toLocaleString('es-CO', { maximumFractionDigits: 1 })}% del contrato`} />
           <Tarjeta etiqueta="Girado neto" valor={pesos(saldos.girado_neto)} nota={`${totales.n_ocs || 0} órdenes de compra`} />
           <Tarjeta etiqueta="Anticipo pendiente" valor={pesos(saldos.anticipo_por_amortizar)} nota="por amortizar" />
@@ -273,7 +273,7 @@ export default function PlantillaEstadoCuentaPDF({ datos }) {
           <Text style={estilos.seccion}>Saldos del contrato</Text>
           <View style={estilos.saldos}>
             <View style={estilos.bloque}>
-              <View style={estilos.saldoFila}><Text>Valor del contrato</Text><Text>{pesos(contrato.valor)}</Text></View>
+              <View style={estilos.saldoFila}><Text>{contrato.n_otrosies > 0 ? 'Valor vigente del contrato' : 'Valor del contrato'}</Text><Text>{pesos(contrato.valor)}</Text></View>
               <View style={estilos.saldoFila}><Text>Ejecutado</Text><Text>{pesos(totales.ejecutado)}</Text></View>
               {Number(saldos.sobre_ejecucion) > 0
                 ? <View style={estilos.saldoFilaDestacada}><Text style={{ color: ROJO }}>Sobreejecución</Text><Text style={{ color: ROJO }}>{pesos(saldos.sobre_ejecucion)}</Text></View>
