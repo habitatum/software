@@ -54,6 +54,7 @@ export default function PaginaOtrosi() {
   const [archivoPolizas, setArchivoPolizas] = useState(null);
 
   const esAdmin = usuario?.rol === 'admin';
+  const puedeEditar = esAdmin || usuario?.rol === 'operativo'; // 086: el operativo prepara; el admin aprueba (genera)
 
   async function cargar() {
     const s = crearClienteSupabase();
@@ -101,7 +102,7 @@ export default function PaginaOtrosi() {
   useEffect(() => { if (usuario) cargar(); }, [usuario, proyecto?.id]); // eslint-disable-line
 
   const estado = datos?.otrosi?.estado;
-  const bloqueado = !esAdmin || estado === 'FIRMADO';
+  const bloqueado = !puedeEditar || estado === 'FIRMADO' || (!esAdmin && estado === 'GENERADO');
 
   // Valores en vivo (mismo cálculo que la base de datos).
   const calc = useMemo(() => {
@@ -154,6 +155,15 @@ export default function PaginaOtrosi() {
     await cargar();
   }
   const guardar = () => ejecutar('guardar', guardarEn, 'Borrador guardado.');
+  function solicitar() {
+    if (!window.confirm(`¿Enviar el Otrosí No. ${o.numero} a aprobación del administrador?`)) return;
+    ejecutar('solicitar', async (s) => {
+      await guardarEn(s);
+      const { error: err } = await s.rpc('solicitar_aprobacion_otrosi', { p_otrosi: otrosiId });
+      if (err) throw err;
+      await cargar();
+    }, 'Enviado a aprobación. El administrador lo revisa y lo genera.');
+  }
   async function abrirPdf() {
     await compartirOAbrirArchivo(`/api/contratos/${id}/otrosies/${otrosiId}/pdf`, `Otrosí No. ${o.numero} - Contrato ${k.numero_contrato}.pdf`, {
       headers: { Authorization: `Bearer ${await token()}` },
@@ -242,7 +252,13 @@ export default function PaginaOtrosi() {
           </div>
         </div>
 
-        {!esAdmin && <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">Solo el administrador edita, genera y firma otrosíes. Usted puede ver y descargar.</p>}
+        {!puedeEditar && <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">Solo administradores y operativos preparan otrosíes. Usted puede ver y descargar.</p>}
+        {estado === 'BORRADOR' && o.solicitado_en && (
+          <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded p-3">
+            {esAdmin ? 'Pendiente de tu aprobación: revisa el PDF y presiona "Aprobar y generar".' : 'Enviado a aprobación del administrador. Si lo editas, debes volver a enviarlo.'}
+          </p>
+        )}
+        {estado === 'BORRADOR' && !esAdmin && puedeEditar && !o.solicitado_en && <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">Prepare el otrosí y presione "Enviar a aprobación". El administrador lo aprueba, lo genera y lo firma.</p>}
         {estado === 'FIRMADO' && <p className="text-xs text-green-900 bg-green-50 border border-green-200 rounded p-3">Otrosí firmado: bloqueado. Su valor ya está sumado al valor vigente del contrato.</p>}
         {estado === 'GENERADO' && esAdmin && <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded p-3">Generado. Si guarda cambios vuelve a Borrador y debe generarlo otra vez. Cuando esté firmado, suba el escaneado abajo.</p>}
 
@@ -372,7 +388,7 @@ export default function PaginaOtrosi() {
           {ocAnticipo && Math.abs(num(ocAnticipo.subtotal ?? ocAnticipo.valor) - anticipoSugerido) > 1 && num(f.anticipo_pct) > 0 && (
             <p className="text-xs text-amber-800">La orden enlazada ({formatoPesos(ocAnticipo.subtotal ?? ocAnticipo.valor)}) no coincide con el {f.anticipo_pct}% de la adición ({formatoPesos(anticipoSugerido)}). El otrosí imprime el valor de la orden.</p>
           )}
-          {!bloqueado && !f.anticipo_oc_id && anticipoSugerido > 0 && (
+          {esAdmin && !bloqueado && !f.anticipo_oc_id && anticipoSugerido > 0 && (
             <button type="button" onClick={crearAnticipo} disabled={!!trabajando} className="text-xs border rounded px-2 py-1">
               {trabajando === 'anticipo' ? 'Creando…' : `Crear orden de anticipo por ${formatoPesos(anticipoSugerido)}`}
             </button>
@@ -433,11 +449,16 @@ export default function PaginaOtrosi() {
         {error && <p className="text-red-600 text-sm bg-red-50 border border-red-200 rounded p-3">{error}</p>}
         {aviso && <p className="text-green-800 text-sm bg-green-50 border border-green-200 rounded p-3">{aviso}</p>}
 
-        {esAdmin && estado !== 'FIRMADO' && (
+        {!bloqueado && (
           <div className="fixed bottom-0 inset-x-0 bg-white border-t p-3 flex flex-wrap gap-2 justify-center z-10">
             <button onClick={guardar} disabled={!!trabajando} className="border px-4 py-2 rounded text-sm disabled:opacity-50">{trabajando === 'guardar' ? 'Guardando…' : 'Guardar borrador'}</button>
-            <button onClick={generar} disabled={!!trabajando} className="bg-carbon text-hueso px-4 py-2 rounded text-sm disabled:opacity-50">{trabajando === 'generar' ? 'Generando…' : estado === 'GENERADO' ? 'Volver a generar' : 'Generar otrosí'}</button>
-            <button onClick={eliminar} disabled={!!trabajando} className="border border-red-300 text-red-700 px-4 py-2 rounded text-sm disabled:opacity-50">Eliminar</button>
+            {!esAdmin && estado === 'BORRADOR' && (
+              <button onClick={solicitar} disabled={!!trabajando} className="bg-carbon text-hueso px-4 py-2 rounded text-sm disabled:opacity-50">{trabajando === 'solicitar' ? 'Enviando…' : o.solicitado_en ? 'Reenviar a aprobación' : 'Enviar a aprobación'}</button>
+            )}
+            {esAdmin && (
+              <button onClick={generar} disabled={!!trabajando} className="bg-carbon text-hueso px-4 py-2 rounded text-sm disabled:opacity-50">{trabajando === 'generar' ? 'Generando…' : estado === 'GENERADO' ? 'Volver a generar' : o.solicitado_en ? 'Aprobar y generar' : 'Generar otrosí'}</button>
+            )}
+            {esAdmin && <button onClick={eliminar} disabled={!!trabajando} className="border border-red-300 text-red-700 px-4 py-2 rounded text-sm disabled:opacity-50">Eliminar</button>}
           </div>
         )}
       </main>

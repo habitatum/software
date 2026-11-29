@@ -5,6 +5,7 @@ import { useUsuarioActual } from '@/lib/useUsuarioActual';
 import { useProyectoActual } from '@/lib/useProyectoActual';
 import { crearClienteSupabase } from '@/lib/supabaseClient';
 import { formatoPesos } from '@/lib/calculosOC';
+import AvisoOtrosies from '@/lib/AvisoOtrosies';
 import NavBar from '@/components/NavBar';
 import DevolverRetenido from '@/lib/DevolverRetenido';
 import { compartirOAbrirArchivo } from '@/lib/compartirArchivo';
@@ -143,6 +144,7 @@ export default function Contratos() {
     <div>
       <NavBar usuario={usuario} proyecto={proyecto} />
       <main className="p-4 sm:p-8 max-w-4xl mx-auto">
+        {usuario?.rol === 'admin' && <AvisoOtrosies proyectoId={proyecto?.id} />}
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
           <div>
             <h1 className="text-2xl font-semibold">Contratos</h1>

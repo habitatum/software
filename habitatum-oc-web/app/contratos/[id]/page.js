@@ -53,7 +53,7 @@ export default function DetalleContrato() {
     const { count: nCortes } = await supabase.from('cortes').select('id', { count: 'exact', head: true })
       .eq('contrato_id', id).eq('estado', 'APROBADO').neq('tipo', 'DEVOLUCION');
     setConCortes((nCortes || 0) > 0);
-    const { data: ots } = await supabase.from('contrato_otrosies').select('id, numero, estado, fecha_firma, adicion, total, nueva_fecha_terminacion').eq('contrato_id', id).order('numero');
+    const { data: ots } = await supabase.from('contrato_otrosies').select('id, numero, estado, fecha_firma, adicion, total, nueva_fecha_terminacion, solicitado_en').eq('contrato_id', id).order('numero');
     setOtrosies(ots || []);
     setContrato(c);
     setAcumulados(acum);
@@ -219,7 +219,7 @@ export default function DetalleContrato() {
             <div className="bg-white rounded-lg shadow-sm border p-5 text-sm space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-medium">Otrosíes</h2>
-                {usuario.rol === 'admin' && !anulado && (
+                {['admin', 'operativo'].includes(usuario.rol) && !anulado && (
                   <button onClick={nuevoOtrosi} className="bg-carbon text-hueso px-3 py-1.5 rounded text-sm">+ Nuevo otrosí</button>
                 )}
               </div>
@@ -227,7 +227,7 @@ export default function DetalleContrato() {
                 <div className="divide-y">
                   {otrosies.map((o) => (
                     <Link key={o.id} href={`/contratos/${id}/otrosies/${o.id}`} className="flex justify-between gap-2 py-2 hover:bg-hueso/50">
-                      <span>Otrosí No. {o.numero} · <span className={o.estado === 'FIRMADO' ? 'text-green-700' : 'text-amber-700'}>{o.estado === 'FIRMADO' ? 'Firmado' : o.estado === 'GENERADO' ? 'Generado (en trámite)' : 'Borrador (en trámite)'}</span>
+                      <span>Otrosí No. {o.numero} · <span className={o.estado === 'FIRMADO' ? 'text-green-700' : 'text-amber-700'}>{o.estado === 'FIRMADO' ? 'Firmado' : o.estado === 'GENERADO' ? 'Generado (en trámite)' : o.solicitado_en ? 'Pendiente de aprobación' : 'Borrador (en trámite)'}</span>
                         {o.fecha_firma ? <span className="text-neutral-500"> · {o.fecha_firma}</span> : null}
                         {o.nueva_fecha_terminacion ? <span className="text-neutral-500"> · prórroga al {o.nueva_fecha_terminacion}</span> : null}</span>
                       <span>{formatoPesos(o.total)}</span>
