@@ -273,7 +273,7 @@ export default function PaginaOtrosi() {
   return (
     <div>
       <NavBar usuario={usuario} proyecto={proyecto} />
-      <main className="p-4 sm:p-8 max-w-4xl mx-auto space-y-5 pb-24">
+      <main className="p-4 sm:p-8 max-w-4xl mx-auto space-y-5 pb-44 sm:pb-32">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <Link href={`/contratos/${id}`} className="text-sm text-neutral-500 hover:underline">← Contrato {k.numero_contrato}</Link>
