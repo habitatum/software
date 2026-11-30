@@ -287,6 +287,7 @@ export function construirCorteVirtual(pendiente, mapaItems, numero) {
   // Las líneas ya vienen calculadas por la base de datos (NUEVO y AJUSTE).
   const ocs = (pendiente.lineas || []).map((l) => ({
     orden_compra_id: l.orden_compra_id,
+    presupuesto_item_id: l.presupuesto_item_id,
     folio: l.folio,
     fecha: l.fecha,
     proveedor: l.proveedor,

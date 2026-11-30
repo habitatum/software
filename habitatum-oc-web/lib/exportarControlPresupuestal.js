@@ -598,6 +598,10 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
   // primero. corte.ordenesResumen viene de obtenerOCsEnRango/
   // construirCorteVirtual en calcularCorte.js (una fila por OC, ya con
   // imputacion_completa calculada).
+  // Pedido 29/11/2026 (Casa 101, Corte 3): la pestaña lista las OC que ENTRARON al corte (líneas NORMAL/NUEVO
+  // del corte: presupuesto_corte_ocs si está cerrado, corte_control_en_curso si es "a hoy"), no las de un rango
+  // de fechas; marca los pagos tardíos (fecha anterior al cierre del corte previo), muestra los AJUSTES a OC de
+  // cortes anteriores y cierra con un cuadre contra TOTAL COSTOS DIRECTOS del corte en el CONTROL PPTAL.
   const corteObjetivo = cortesAIncluir[cortesAIncluir.length - 1];
   if (corteObjetivo) {
     const nombreHojaOC = esPreview && corteObjetivo.numero === hastaNumero
@@ -608,43 +612,124 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
       { header: 'Fecha', key: 'fecha', width: 12 },
       { header: 'Folio', key: 'folio', width: 22 },
       { header: 'Contrato', key: 'contrato', width: 16 },
-      { header: 'Proveedor', key: 'proveedor', width: 28 },
+      { header: 'Proveedor', key: 'proveedor', width: 30 },
       { header: 'Total', key: 'total', width: 15 },
       { header: 'A Pagar', key: 'a_pagar', width: 15 },
-      { header: 'Estado', key: 'estado', width: 12 },
+      { header: 'Estado', key: 'estado', width: 11 },
+      { header: 'Valor en el control', key: 'control', width: 18 },
+      { header: 'Observación', key: 'obs', width: 46 },
     ];
     hojaOC.getRow(1).eachCell((celda) => {
       celda.font = { bold: true, color: { argb: HUESO } };
       celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: CARBON } };
     });
-    const ordenesResumen = corteObjetivo.ordenesResumen || [];
-    ordenesResumen.forEach((oc) => {
-      // Excel no puede mostrar los "pills" de color de la pantalla, así que
-      // se anotan como texto junto al Folio: (ANTICIPO) si es una orden de
-      // anticipo, ✓ si quedó totalmente imputada al presupuesto.
+
+    const categoriaItem = {};
+    capitulos.forEach((cap) => (cap.presupuesto_items || []).forEach((it) => { categoriaItem[it.id] = cap.categoria; }));
+    const esInd = (itemId) => categoriaItem[itemId] === 'INDIRECTO';
+    const lineas = corteObjetivo.ocs || [];
+    const normales = lineas.filter((l) => l.tipo !== 'AJUSTE' && l.orden_compra_id);
+    const ajustes = lineas.filter((l) => l.tipo === 'AJUSTE');
+    const controlPorOC = {};
+    normales.forEach((l) => { controlPorOC[l.orden_compra_id] = (controlPorOC[l.orden_compra_id] || 0) + Number(l.valor || 0); });
+    const cierrePrevio = corteObjetivo.fecha_desde ? String(corteObjetivo.fecha_desde).slice(0, 10) : null;
+    const numPrevio = Number(corteObjetivo.numero) - 1;
+
+    // Filas: el resumen de la OC (total, a pagar, estado) + las OC del control que no vinieran en el resumen.
+    const resumen = [...(corteObjetivo.ordenesResumen || [])];
+    const enResumen = new Set(resumen.map((o) => o.id));
+    Object.keys(controlPorOC).forEach((ocId) => {
+      if (enResumen.has(ocId)) return;
+      const l = normales.find((x) => x.orden_compra_id === ocId);
+      resumen.push({ id: ocId, folio: l.folio, fecha: l.fecha, proveedores: { nombre: l.proveedor }, total: null, neto_a_pagar: null, estado: '' });
+    });
+    resumen.sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || String(a.folio).localeCompare(String(b.folio)));
+
+    let sumaControl = 0;
+    resumen.forEach((oc) => {
+      // Excel no muestra los "pills" de la pantalla: (ANTICIPO) y ✓ (totalmente imputada) van junto al folio.
       let folio = oc.folio || '';
       if (oc.tipo_pago === 'ANTICIPO') folio += ' (ANTICIPO)';
       if (oc.imputacion_completa) folio += ' ✓';
-      hojaOC.addRow({
-        fecha: oc.fecha,
-        folio,
+      const control = Math.round((controlPorOC[oc.id] || 0) * 100) / 100;
+      sumaControl += control;
+      const obs = [];
+      if (control && cierrePrevio && String(oc.fecha).slice(0, 10) <= cierrePrevio) {
+        obs.push(`Pago tardío: fecha anterior al cierre del Corte ${numPrevio} (${textoFecha(cierrePrevio)})`);
+      }
+      if (!control) obs.push(oc.tipo_pago === 'ANTICIPO' ? 'Anticipo: no entra al control (se amortiza en las OC)' : 'Sin imputar al presupuesto: no entra al control');
+      const fila = hojaOC.addRow({
+        fecha: oc.fecha, folio,
         contrato: oc.contratos?.numero_contrato || '—',
         proveedor: oc.proveedores?.nombre || '—',
-        total: Number(oc.total || 0),
-        a_pagar: Number(oc.neto_a_pagar || 0),
-        estado: oc.estado || '',
+        total: oc.total == null ? null : Number(oc.total), a_pagar: oc.neto_a_pagar == null ? null : Number(oc.neto_a_pagar),
+        estado: oc.estado || '', control, obs: obs.join(' · '),
       });
+      if (obs.length && control) fila.getCell('obs').font = { color: { argb: 'FF9A5B00' } };
     });
-    hojaOC.getColumn('total').numFmt = '#,##0';
-    hojaOC.getColumn('a_pagar').numFmt = '#,##0';
     hojaOC.addRow({});
     const filaTotalOC = hojaOC.addRow({
-      proveedor: 'TOTAL',
-      total: ordenesResumen.reduce((acc, o) => acc + Number(o.total || 0), 0),
-      a_pagar: ordenesResumen.reduce((acc, o) => acc + Number(o.neto_a_pagar || 0), 0),
+      proveedor: 'TOTAL ÓRDENES DE COMPRA',
+      total: resumen.reduce((acc, o) => acc + Number(o.total || 0), 0),
+      a_pagar: resumen.reduce((acc, o) => acc + Number(o.neto_a_pagar || 0), 0),
+      control: Math.round(sumaControl * 100) / 100,
     });
     filaTotalOC.font = { bold: true, color: { argb: CARBON } };
     filaTotalOC.eachCell((celda) => { celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: DORADO_CLARO } }; });
+
+    // Ajustes a OC de cortes anteriores (una fila por OC y corte de origen).
+    let sumaAjustes = 0;
+    if (ajustes.length) {
+      hojaOC.addRow({});
+      const t = hojaOC.addRow({ fecha: 'AJUSTES A OC DE CORTES ANTERIORES' });
+      t.font = { bold: true, color: { argb: CARBON } };
+      const grupos = {};
+      ajustes.forEach((l) => {
+        const k = `${l.orden_compra_id}|${l.corte_origen || ''}`;
+        if (!grupos[k]) grupos[k] = { ...l, valor: 0, motivos: new Set() };
+        grupos[k].valor += Number(l.valor || 0);
+        if (l.motivo) grupos[k].motivos.add(l.motivo);
+      });
+      Object.values(grupos).sort((a, b) => String(a.folio).localeCompare(String(b.folio))).forEach((g) => {
+        const v = Math.round(g.valor * 100) / 100;
+        sumaAjustes += v;
+        hojaOC.addRow({
+          fecha: g.fecha, folio: g.folio, proveedor: g.proveedor || '—', control: v,
+          obs: [`Ajuste a OC del Corte ${g.corte_origen ?? '—'}`, ...g.motivos].join(' · '),
+        });
+      });
+      const ft = hojaOC.addRow({ proveedor: 'TOTAL AJUSTES', control: Math.round(sumaAjustes * 100) / 100 });
+      ft.font = { bold: true, color: { argb: CARBON } };
+    }
+
+    // Cuadre contra TOTAL COSTOS DIRECTOS del corte (CONTROL PPTAL).
+    const r2 = (v) => Math.round(v * 100) / 100;
+    const lineasInd = lineas.filter((l) => esInd(l.presupuesto_item_id)).reduce((a, l) => a + Number(l.valor || 0), 0);
+    const directosSinOC = (corteObjetivo.items || []).filter((ci) => !esInd(ci.presupuesto_item_id)).reduce((a, ci) => a + Number(ci.valor_directo || 0), 0);
+    const totalDirectos = (corteObjetivo.items || []).filter((ci) => categoriaItem[ci.presupuesto_item_id] && !esInd(ci.presupuesto_item_id))
+      .reduce((a, ci) => a + Number(ci.valor_ejecutado || 0), 0);
+    const calculado = r2(sumaControl + sumaAjustes - lineasInd + directosSinOC);
+    const dif = r2(calculado - totalDirectos);
+    hojaOC.addRow({});
+    const tc = hojaOC.addRow({ fecha: 'CUADRE CON EL CONTROL PRESUPUESTAL' });
+    tc.font = { bold: true, color: { argb: CARBON } };
+    const filasCuadre = [
+      ['Valor en el control de las OC listadas', sumaControl],
+      ...(ajustes.length ? [['(+) Ajustes a OC de cortes anteriores', sumaAjustes]] : []),
+      ...(Math.abs(lineasInd) > 0.005 ? [['(−) Parte de las OC imputada a costos indirectos', -lineasInd]] : []),
+      ...(Math.abs(directosSinOC) > 0.005 ? [['(+) Pagos directos del cliente en costos directos (sin OC)', directosSinOC]] : []),
+      ['= Costos directos según Órdenes de Compra', calculado],
+      ['TOTAL COSTOS DIRECTOS del corte (CONTROL PPTAL)', totalDirectos],
+    ];
+    filasCuadre.forEach(([et, v], q) => {
+      const f = hojaOC.addRow({ proveedor: et, control: r2(v) });
+      if (q >= filasCuadre.length - 2) f.font = { bold: true, color: { argb: CARBON } };
+    });
+    const fd = hojaOC.addRow({ proveedor: 'Diferencia', control: dif, obs: Math.abs(dif) < 1 ? 'Cuadra ✓' : 'NO CUADRA: revise imputaciones' });
+    fd.font = { bold: true, color: { argb: Math.abs(dif) < 1 ? 'FF2E7D32' : 'FFC62828' } };
+
+    ['total', 'a_pagar'].forEach((k) => { hojaOC.getColumn(k).numFmt = '#,##0'; });
+    hojaOC.getColumn('control').numFmt = '#,##0.00';
     hojaOC.views = [{ state: 'frozen', ySplit: 1 }];
   }
 
