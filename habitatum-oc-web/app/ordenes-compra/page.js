@@ -62,12 +62,12 @@ itemsPorOC[it.orden_compra_id].push(it);
 const mapaImputacion = {};
 ids.forEach((id) => {
 const itemsDeEstaOC = itemsPorOC[id] || [];
-mapaImputacion[id] = itemsDeEstaOC.length > 0 && itemsDeEstaOC.every((it) => {
-// Una línea imputada a un capítulo completo (054, todo costo) también cuenta como imputada.
-if (it.capitulo_id) return true;
-const suma = (it.items_oc_presupuesto || []).reduce((acc, a) => acc + Number(a.porcentaje || 0), 0);
-return suma >= 99.99;
-});
+// 'ITEMS' = todas las líneas imputadas a ítems del presupuesto (✓ verde); 'CAPITULO' = todas imputadas,
+// pero alguna solo a un capítulo completo (✓ naranja: en administración delegada eso no cuenta en el control);
+// false = alguna línea sin imputar (sin chulo).
+const aItem = (it) => (it.items_oc_presupuesto || []).reduce((acc, a) => acc + Number(a.porcentaje || 0), 0) >= 99.99;
+const completa = itemsDeEstaOC.length > 0 && itemsDeEstaOC.every((it) => aItem(it) || !!it.capitulo_id);
+mapaImputacion[id] = !completa ? false : (itemsDeEstaOC.every(aItem) ? 'ITEMS' : 'CAPITULO');
 });
 setImputacionCompleta(mapaImputacion);
 } else {
@@ -168,8 +168,13 @@ setImputacionCompleta({});
                         🔒 Corte de cobro {corteDeOC[o.id]}
                       </span>
                     )}
-{imputacionCompleta[o.id] && (
-<span className="ml-2 inline-flex items-center justify-center w-4 h-4 bg-green-100 text-green-700 rounded-full align-middle text-[10px] font-bold" title="Todos los ítems de esta orden están imputados al presupuesto (a ítems o a un capítulo completo)">
+{imputacionCompleta[o.id] === 'ITEMS' && (
+<span className="ml-2 inline-flex items-center justify-center w-4 h-4 bg-green-100 text-green-700 rounded-full align-middle text-[10px] font-bold" title="Todos los ítems de esta orden están imputados a ítems del presupuesto">
+✓
+</span>
+)}
+{imputacionCompleta[o.id] === 'CAPITULO' && (
+<span className="ml-2 inline-flex items-center justify-center w-4 h-4 bg-orange-100 text-orange-700 rounded-full align-middle text-[10px] font-bold" title={esTodoCosto ? 'Imputada, pero alguna línea va a un capítulo completo y no a un ítem' : 'Imputada, pero alguna línea va a un capítulo completo y no a un ítem: en administración delegada esa línea NO suma en el control presupuestal'}>
 ✓
 </span>
 )}
