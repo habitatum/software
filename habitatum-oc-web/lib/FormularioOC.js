@@ -44,6 +44,18 @@ export default function FormularioOC({
     ? [anticipoActual, ...elegibles]
     : elegibles;
   const amortiza = amortizacionConfigurada(oc);
+  // 088: guía de anticipos. Si el proveedor (o el contrato) tiene un anticipo con saldo y esta orden no lo
+  // amortiza, se pregunta si la compra lo cubre; en OC sin contrato, enlazar un anticipo sin amortizar se bloquea.
+  const [anticipoDescartado, setAnticipoDescartado] = useState(false);
+  const anticipoSugerido = !amortiza && oc.tipo_pago === 'NORMAL' && !oc.excluir_control && !anticipoDescartado
+    ? elegibles.find((a) => Number(a.saldo_anticipo_por_amortizar || 0) > 0.01) : null;
+  const enlazadoSinAmortizar = oc.tipo_pago === 'NORMAL' && !oc.contrato_id && !oc.excluir_control && !!oc.referencia_anticipo_id && !amortiza;
+  function amortizarSaldo(a) {
+    const saldo = Number(a.saldo_anticipo_por_amortizar || 0);
+    const tope = Number(calculo.total || 0);
+    const valor = Math.round(Math.min(saldo, tope > 0 ? tope : saldo) * 100) / 100;
+    setOc({ ...oc, referencia_anticipo_id: a.id, tipo_amortizacion: 'VALOR_FIJO', valor_amortizacion_manual: valor });
+  }
   const validacionAnticipo = validarAnticipoOC({
     oc, anticipos, valorAmortizacion: calculo.valor_amortizacion,
     referenciaOriginalId: referenciaAnticipoOriginalId, valorAmortizacionGuardada,
@@ -344,9 +356,39 @@ export default function FormularioOC({
             </Campo>
           </div>
         )}
+        {anticipoSugerido && (
+          <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 space-y-2">
+            <p>
+              {oc.contrato_id ? 'Este contrato' : 'Este proveedor'} tiene el anticipo <b>{anticipoSugerido.folio}</b> con saldo{' '}
+              <b>{formatoPesos(Number(anticipoSugerido.saldo_anticipo_por_amortizar) || 0)}</b> sin amortizar. ¿Esta {oc.contrato_id ? 'orden' : 'compra'} lo cubre?
+              {oc.contrato_id ? ' (Si este corte no amortiza todavía, ignórelo.)' : ''}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => amortizarSaldo(anticipoSugerido)} className="bg-carbon text-hueso px-3 py-1 rounded text-xs">
+                Amortizar saldo ({formatoPesos(Math.min(Number(anticipoSugerido.saldo_anticipo_por_amortizar) || 0, Number(calculo.total) > 0 ? Number(calculo.total) : Infinity))})
+              </button>
+              <button type="button" onClick={() => setAnticipoDescartado(true)} className="border border-amber-400 px-3 py-1 rounded text-xs">
+                No, es otra {oc.contrato_id ? 'orden' : 'compra'}
+              </button>
+            </div>
+          </div>
+        )}
+        {enlazadoSinAmortizar && (
+          <p className="mt-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded p-2">
+            Enlazaste el anticipo {anticipoActual?.folio || ''} pero no amortizas nada: escribe cuánto se descuenta o quita el anticipo.
+          </p>
+        )}
         <div className="bg-neutral-50 border border-neutral-200 rounded-md px-3 py-2 mt-2 flex justify-between text-sm text-neutral-600">
           <span>Valor amortización</span><span>{formatoPesos(calculo.valor_amortizacion)}</span>
         </div>
+        {amortiza && Number(calculo.valor_amortizacion) > 0 && (
+          <div className="mt-2 rounded-md border border-neutral-200 px-3 py-2 text-xs text-neutral-700 space-y-0.5">
+            <div className="flex justify-between"><span>Valor total de la compra en esta orden{Number(calculo.valor_iva) > 0 || Number(calculo.valor_aiu) > 0 ? ' (con impuestos)' : ' (sin IVA)'}</span><span className="font-semibold">{formatoPesos(calculo.total)}</span></div>
+            <div className="flex justify-between"><span>(−) Pagado con el anticipo {anticipoActual?.folio || ''}</span><span>{formatoPesos(calculo.valor_amortizacion)}</span></div>
+            <div className="flex justify-between"><span>= Se paga ahora (antes de retención y devolución)</span><span>{formatoPesos(Number(calculo.total) - Number(calculo.valor_amortizacion))}</span></div>
+            <p className="text-neutral-500 pt-1">El total de la compra debe coincidir con la cotización o factura completa, con IVA si la tiene.</p>
+          </div>
+        )}
       </Seccion>
 
       {/* Retención / descuento */}
