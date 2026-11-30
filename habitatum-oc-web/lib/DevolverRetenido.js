@@ -9,6 +9,7 @@ import { formatoPesos } from '@/lib/calculosOC';
 export default function DevolverRetenido({ contrato, usuario, onHecho, compacto = false }) {
   const [saldo, setSaldo] = useState(0);
   const [pagaCliente, setPagaCliente] = useState(false);
+  const [todoCosto, setTodoCosto] = useState(false); // la casilla "La paga el cliente" solo aplica en todo costo
   const [form, setForm] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -22,6 +23,10 @@ export default function DevolverRetenido({ contrato, usuario, onHecho, compacto 
     const { data: pagos } = await s.from('ordenes_compra').select('pagado_por_cliente')
       .eq('contrato_id', contrato.id).neq('estado', 'ANULADA').neq('tipo_pago', 'ANTICIPO').limit(20);
     setPagaCliente((pagos || []).length > 0 && (pagos || []).every((x) => x.pagado_por_cliente));
+    if (contrato.proyecto_id) {
+      const { data: pr } = await s.from('proyectos').select('modelo_contratacion').eq('id', contrato.proyecto_id).single();
+      setTodoCosto(pr?.modelo_contratacion === 'TODO_COSTO');
+    }
   }
   useEffect(() => { if (esAdmin && contrato?.id) cargar(); }, [contrato?.id, esAdmin]); // eslint-disable-line
 
@@ -40,7 +45,7 @@ export default function DevolverRetenido({ contrato, usuario, onHecho, compacto 
     if (descuento > 0 && (form.motivo || '').trim().length < 5) { setError('Escribe el motivo del descuento al retenido.'); return; }
     if (!window.confirm(`¿Registrar la devolución de retenido del contrato ${contrato.numero_contrato}?\n\nDevolver: ${formatoPesos(valor)}`
       + `${descuento > 0 ? `\nDescuento al retenido: ${formatoPesos(descuento)} (${form.motivo.trim()})` : ''}`
-      + `\nPaga: ${form.cliente ? 'el cliente directamente' : 'el constructor'}\n\nSe crea el corte de devolución y su orden de compra.`)) return;
+      + `${todoCosto ? `\nPaga: ${form.cliente ? 'el cliente directamente' : 'el constructor'}` : ''}\n\nSe crea el corte de devolución y su orden de compra.`)) return;
     setGuardando(true); setError('');
     const { data, error: e } = await crearClienteSupabase().rpc('devolver_retenido_contrato', {
       p_contrato: contrato.id, p_fecha: form.fecha, p_valor: valor, p_descuento: descuento,
@@ -81,10 +86,13 @@ export default function DevolverRetenido({ contrato, usuario, onHecho, compacto 
                 <input type="number" value={form.descuento} onChange={(e) => setForm({ ...form, descuento: e.target.value })} className="border rounded px-2 py-1.5 w-full" /></label>
               <label className="space-y-1"><span className="text-xs text-neutral-600">Motivo del descuento</span>
                 <input value={form.motivo} onChange={(e) => setForm({ ...form, motivo: e.target.value })} placeholder="Solo si hay descuento" className="border rounded px-2 py-1.5 w-full" /></label>
-              <label className="sm:col-span-2 flex items-center gap-2 text-xs text-neutral-700">
-                <input type="checkbox" checked={!!form.cliente} onChange={(e) => setForm({ ...form, cliente: e.target.checked })} />
-                La paga el cliente directamente
-              </label>
+              {/* En administración delegada todo lo paga el cliente: la casilla solo existe en todo costo (afecta la Caja). */}
+              {todoCosto && (
+                <label className="sm:col-span-2 flex items-center gap-2 text-xs text-neutral-700">
+                  <input type="checkbox" checked={!!form.cliente} onChange={(e) => setForm({ ...form, cliente: e.target.checked })} />
+                  La paga el cliente directamente
+                </label>
+              )}
               {error && <p className="sm:col-span-2 text-xs text-red-600">{error}</p>}
             </div>
             <div className="flex justify-end gap-2 px-5 pb-5">

@@ -358,8 +358,13 @@ export default function FormularioOC({
           <Campo label="% Retención">
             <input type="number" value={oc.porcentaje_retencion} onChange={(e) => setOc({ ...oc, porcentaje_retencion: e.target.value })} className={INPUT} />
           </Campo>
+          {/* 087: la devolución de retenido ya no se escribe en una OC; se registra en el contrato con
+              "Devolver retenido", que la reparte en los ítems donde se retuvo y así entra al control presupuestal. */}
           <Campo label="Devolución retenido">
-            <input type="number" value={oc.devolucion_retenido} onChange={(e) => setOc({ ...oc, devolucion_retenido: e.target.value })} className={INPUT} />
+            <p className="text-xs text-neutral-600 py-2">
+              Se registra en el contrato con <b>Devolver retenido</b>
+              {oc.contrato_id ? <> (<a href={`/contratos/${oc.contrato_id}`} className="underline text-dorado">abrir contrato</a>)</> : null}, para que entre al control presupuestal.
+            </p>
           </Campo>
         </div>
         <div className="bg-neutral-50 border border-neutral-200 rounded-md px-3 py-2 mt-2 flex justify-between text-sm text-neutral-600">
