@@ -6,7 +6,7 @@ import { useUsuarioActual } from '@/lib/useUsuarioActual';
 import { useProyectoActual } from '@/lib/useProyectoActual';
 import { crearClienteSupabase } from '@/lib/supabaseClient';
 import { calcularOrdenCompra, validarAnticipoOC, cambioAmortizacion, numeroSeguro, mensajeErrorBD, factorEjecutado } from '@/lib/calculosOC';
-import FormularioOC from '@/lib/FormularioOC';
+import FormularioOC, { ModalImputacion, resumenImputacion } from '@/lib/FormularioOC';
 import NavBar from '@/components/NavBar';
 import BotonVolver from '@/components/BotonVolver';
 
@@ -28,6 +28,8 @@ const CAMPOS_NUMERICOS_OC = [
   'descuento', 'porcentaje_iva', 'porcentaje_administracion', 'porcentaje_imprevistos',
   'porcentaje_utilidad', 'porcentaje_retencion', 'devolucion_retenido',
 ];
+
+function formatoPesosLocal(v) { return `$ ${Math.round(Number(v) || 0).toLocaleString('es-CO')}`; }
 
 export default function EditarOrdenCompra() {
   const { id } = useParams();
@@ -58,6 +60,9 @@ export default function EditarOrdenCompra() {
   const [autorizando, setAutorizando] = useState(false);
   // 064: las OC de devolución de retenido se corrigen desde su corte (no aquí).
   const [esDevolucion, setEsDevolucion] = useState(false);
+  // 090: en una devolución solo se cambia la imputación de sus líneas (admin), con reimputar_linea_oc.
+  const [lineaImputando, setLineaImputando] = useState(null);
+  const [avisoImputacion, setAvisoImputacion] = useState('');
 
   // Snapshot de lo que esta MISMA orden ya tenía guardado al cargarla (antes
   // de cualquier edición del usuario). Sirve para "liberar" su propia
@@ -279,6 +284,46 @@ export default function EditarOrdenCompra() {
             <p className="font-medium">🔒 Esta OC es una devolución de retenido.</p>
             <p className="text-neutral-600">Corrige el valor desde el corte de devolución: así el corte y la orden quedan siempre con la misma cifra y no se devuelve más de lo retenido.</p>
             {oc?.contrato_id && <Link href={`/contratos/${oc.contrato_id}`} className="inline-block bg-carbon text-hueso px-4 py-2 rounded">Ir al contrato → Cortes</Link>}
+          </div>
+        )}
+        {esDevolucion && usuario.rol === 'admin' && (
+          <div className="bg-white border rounded-lg p-4 mb-4 text-sm space-y-3">
+            <div>
+              <p className="font-medium">Imputación de las líneas al presupuesto</p>
+              <p className="text-xs text-neutral-500">En esta orden solo se puede cambiar a qué ítem del presupuesto va cada línea; el valor y lo demás no cambian.</p>
+            </div>
+            <div className="divide-y border rounded">
+              {items.map((it, i) => (
+                <div key={it.id || i} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                  <span className="flex-1 min-w-[12rem]">{it.descripcion}</span>
+                  <span className="w-28 text-right">{formatoPesosLocal(Number(it.cantidad || 0) * Number(it.valor_unitario || 0))}</span>
+                  <span className={`text-xs w-56 ${(it.asignaciones || []).length ? 'text-green-700' : 'text-red-600'}`}>{resumenImputacion(it, presupuestoCapitulos, false)}</span>
+                  <button type="button" onClick={() => { setAvisoImputacion(''); setLineaImputando(i); }} className="border px-3 py-1 rounded text-xs">Imputar</button>
+                </div>
+              ))}
+            </div>
+            {avisoImputacion && <p className={avisoImputacion.startsWith('Error') ? 'text-red-600' : 'text-green-700'}>{avisoImputacion}</p>}
+            {lineaImputando !== null && items[lineaImputando] && (
+              <ModalImputacion
+                item={items[lineaImputando]} indice={lineaImputando}
+                factor={oc && calculo ? factorEjecutado(oc, calculo) : 1}
+                items={items} presupuestoCapitulos={presupuestoCapitulos}
+                ejecutadosPresupuesto={ejecutadosPresupuesto} todoCosto={false}
+                onClose={() => setLineaImputando(null)}
+                onChange={async ({ asignaciones }) => {
+                  const idx = lineaImputando;
+                  const linea = items[idx];
+                  setLineaImputando(null);
+                  const { error: e } = await crearClienteSupabase().rpc('reimputar_linea_oc', {
+                    p_item_oc: linea.id,
+                    p_asignaciones: (asignaciones || []).filter((a) => a.presupuesto_item_id).map((a) => ({ presupuesto_item_id: a.presupuesto_item_id, porcentaje: Number(a.porcentaje) || 100 })),
+                  });
+                  if (e) { setAvisoImputacion(`Error: ${mensajeErrorBD(e.message)}`); return; }
+                  setItems(items.map((x, q) => (q === idx ? { ...x, asignaciones } : x)));
+                  setAvisoImputacion('Imputación guardada.');
+                }}
+              />
+            )}
           </div>
         )}
         {!esDevolucion && corteCerrado && !autorizacion && (

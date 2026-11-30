@@ -185,6 +185,12 @@ export default function DetalleOrdenCompra() {
                 Corregir desde el contrato
               </Link>
             )}
+            {usuario.rol === 'admin' && oc.estado === 'VIGENTE' && esDevolucion && (
+              <Link href={`/ordenes-compra/${id}/editar`} title="Solo se cambia la imputación de las líneas al presupuesto"
+                className="border border-neutral-300 px-4 py-2 rounded text-sm hover:bg-neutral-50">
+                Editar imputación
+              </Link>
+            )}
             {usuario.rol !== 'lectura' && oc.estado === 'VIGENTE' && !esDevolucion && (
               <Link href={`/ordenes-compra/${id}/editar`}
                 className="border border-neutral-300 px-4 py-2 rounded text-sm hover:bg-neutral-50">

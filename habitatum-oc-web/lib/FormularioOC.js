@@ -497,7 +497,7 @@ export default function FormularioOC({
   );
 }
 
-function resumenImputacion(it, presupuestoCapitulos = [], todoCosto = false) {
+export function resumenImputacion(it, presupuestoCapitulos = [], todoCosto = false) {
   const validas = (it.asignaciones || []).filter((a) => a.presupuesto_item_id);
   if (validas.length === 0 && todoCosto && it.capitulo_id) {
     const cap = presupuestoCapitulos.find((c) => c.id === it.capitulo_id);
@@ -621,7 +621,7 @@ function SelectorItemPresupuesto({ valor, presupuestoCapitulos, ejecutadosPresup
   );
 }
 
-function ModalImputacion({ item, indice = -1, factor = 1, items, presupuestoCapitulos, ejecutadosPresupuesto, todoCosto = false, ejecutadosCapitulo = {}, onChange, onClose }) {
+export function ModalImputacion({ item, indice = -1, factor = 1, items, presupuestoCapitulos, ejecutadosPresupuesto, todoCosto = false, ejecutadosCapitulo = {}, onChange, onClose }) {
   const [asignaciones, setAsignaciones] = useState(item.asignaciones || []);
   const tieneItems = (item.asignaciones || []).some((a) => a.presupuesto_item_id);
   // Solo en todo costo: imputar la línea a un capítulo completo (excluyente con ítems).
