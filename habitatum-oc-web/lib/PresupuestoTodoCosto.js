@@ -18,6 +18,7 @@ const TIPOS_CAPITULO = {
   ADICIONAL: 'Adicional (con utilidad)',
   ADICIONAL_COSTO: 'Adicional sin utilidad',
   PAGO_DIRECTO_CLIENTE: 'Pago directo del cliente',
+  FUERA_CONTRATO: 'Por fuera del contrato',
 };
 
 // Columnas destacadas: Presupuestado (dorado) y Ejecutado (azul acero).
@@ -30,8 +31,10 @@ const COL_EJEC_TOTAL = 'bg-[#3b5b7a]/[0.22] text-[#1b2d40]';
 
 // Capítulos donde el admin puede crear ítems desde la app. ADICIONAL se valora igual que el contrato
 // (venta = costo × factor del proyecto); ADICIONAL_COSTO y PAGO_DIRECTO_CLIENTE van sin utilidad (costo = venta).
-const TIPOS_ADICIONAL = ['ADICIONAL', 'ADICIONAL_COSTO', 'PAGO_DIRECTO_CLIENTE'];
-const CON_UTILIDAD = ['CONTRATO', 'ADICIONAL'];
+const TIPOS_ADICIONAL = ['ADICIONAL', 'ADICIONAL_COSTO', 'PAGO_DIRECTO_CLIENTE', 'FUERA_CONTRATO'];
+const CON_UTILIDAD = ['CONTRATO', 'ADICIONAL', 'FUERA_CONTRATO'];
+// 091: actividades por fuera del contrato: se valoran como el contrato (costo × factor) pero son una cuenta aparte.
+const CON_VENTA = ['ADICIONAL', 'FUERA_CONTRATO'];
 const ITEM_VACIO = { id: null, capitulo_id: '', codigo: '', descripcion: '', unidad: '', cantidad: '', valor_unitario: '', valor_parcial: '' };
 
 // Siguiente código del capítulo: 13.07 → 13.08 (sin repetir ninguno del presupuesto).
@@ -197,12 +200,16 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
     ejecutado: a.ejecutado + Number(c.ejecutado || 0),
   }), { venta: 0, costo: 0, utilidad: 0, ejec: 0, ejecutado: 0 });
   const capsContrato = capitulos.filter((c) => c.tipo === 'CONTRATO');
-  const capsAdicionales = capitulos.filter((c) => c.tipo !== 'CONTRATO');
-  const grupos = [
+  const capsAdicionales = capitulos.filter((c) => c.tipo !== 'CONTRATO' && c.tipo !== 'FUERA_CONTRATO');
+  const capsFuera = capitulos.filter((c) => c.tipo === 'FUERA_CONTRATO');
+  const gruposContrato = [
     { clave: 'contrato', titulo: 'Presupuesto · contrato inicial', tituloCorto: 'contrato inicial', capitulos: capsContrato, totales: sumar(capsContrato) },
     ...(capsAdicionales.length ? [{ clave: 'adicionales', titulo: 'Adicionales', tituloCorto: 'adicionales', capitulos: capsAdicionales, totales: sumar(capsAdicionales) }] : []),
   ].filter((g) => g.capitulos.length > 0);
+  const grupoFuera = capsFuera.length ? { clave: 'fuera', titulo: 'Actividades por fuera del contrato (cuenta independiente: no suman al contrato)', tituloCorto: 'por fuera del contrato', capitulos: capsFuera, totales: sumar(capsFuera) } : null;
+  const grupos = grupoFuera ? [...gruposContrato, grupoFuera] : gruposContrato;
   const totalGeneral = sumar(capitulos);
+  const totalContrato = sumar([...capsContrato, ...capsAdicionales]);
 
   const capsEditables = capitulos.filter((c) => TIPOS_ADICIONAL.includes(c.tipo));
   const todosCodigos = capitulos.flatMap((c) => (c.items || []).map((it) => it.codigo || ''));
@@ -250,7 +257,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
     setErrorCap('');
     setGuardandoCap(true);
     const { data, error: err } = await crearClienteSupabase().rpc('crear_capitulo_adicional_tc', {
-      p_proyecto: proyecto.id, p_nombre: capForm.nombre, p_tipo: capForm.pagadoCliente ? 'PAGO_DIRECTO_CLIENTE' : 'ADICIONAL',
+      p_proyecto: proyecto.id, p_nombre: capForm.nombre, p_tipo: capForm.fuera ? 'FUERA_CONTRATO' : capForm.pagadoCliente ? 'PAGO_DIRECTO_CLIENTE' : 'ADICIONAL',
     });
     setGuardandoCap(false);
     if (err) { setErrorCap(err.message); return; }
@@ -295,6 +302,10 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
     const suma = (tipos, campo) => g.capitulos.filter((c) => tipos.includes(c.tipo)).reduce((a, c) => a + Number(c[campo] || 0), 0);
     const ivaLocal = (costo, venta) => (fin?.modalidad_facturacion === 'AIU' ? Math.round(costo * Number(fin.porcentaje_u || 0) / 100 * Number(fin.porcentaje_iva ?? 19) / 100)
       : fin?.modalidad_facturacion === 'IVA' ? Math.round(venta * Number(fin.porcentaje_iva ?? 19) / 100) : 0);
+    if (g.clave === 'fuera') {
+      const costo = suma(['FUERA_CONTRATO'], 'costo'); const venta = suma(['FUERA_CONTRATO'], 'venta');
+      return bloqueAIU({ costoBase: costo, ventaBase: venta, iva: rf ? Number(rf.iva_fuera || 0) : ivaLocal(costo, venta), etiquetaTotal: 'TOTAL POR FUERA DEL CONTRATO' });
+    }
     if (g.clave === 'contrato') {
       const costo = suma(['CONTRATO'], 'costo'); const venta = suma(['CONTRATO'], 'venta');
       return bloqueAIU({ costoBase: costo, ventaBase: venta, iva: rf ? Number(rf.iva_contrato || 0) : ivaLocal(costo, venta), etiquetaTotal: 'TOTAL CONTRATO' });
@@ -457,7 +468,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
         <>
           {esAdmin ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Tarjeta oscura titulo="Venta al cliente sin IVA (contrato + adicionales)" valor={formatoPesos(t.venta)}
+              <Tarjeta oscura titulo={grupoFuera ? 'Venta al cliente sin IVA (contrato + adicionales + por fuera)' : 'Venta al cliente sin IVA (contrato + adicionales)'} valor={formatoPesos(t.venta)}
                 nota={fin ? `${MODALIDADES[fin.modalidad_facturacion]}${rf && fin.modalidad_facturacion !== 'SIN_FACTURA' ? ` · IVA ${formatoPesos(Number(rf.iva_contrato) + Number(rf.iva_adicionales))} · con IVA ${formatoPesos(rf.total_con_iva)}` : ''}` : null} />
               <Tarjeta titulo="Presupuestado antes de AIU" valor={formatoPesos(t.costo)}
                 nota={`Costo de ejecución ${formatoPesos(totalGeneral.ejec)} · margen AIU ${margenPresupuestado}%`} />
@@ -501,6 +512,8 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => { setErrorCap(''); setCapForm({ nombre: '', pagadoCliente: false }); }}
                 className="border border-carbon text-carbon px-4 py-2 rounded text-sm hover:bg-hueso">+ Nuevo capítulo de adicionales</button>
+              <button type="button" onClick={() => { setErrorCap(''); setCapForm({ nombre: '', pagadoCliente: false, fuera: true }); }}
+                className="border border-[#3b5b7a] text-[#243b52] px-4 py-2 rounded text-sm hover:bg-[#3b5b7a]/[0.07]">+ Capítulo por fuera del contrato</button>
               {capsEditables.length > 0 && (
                 <button type="button" onClick={abrirNuevoItem} className="bg-carbon text-hueso px-4 py-2 rounded text-sm">+ Agregar ítem adicional</button>
               )}
@@ -531,7 +544,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
                 )}
               </thead>
               <tbody>
-                {grupos.map((g) => (
+                {gruposContrato.map((g) => (
                   <Fragment key={g.clave}>
                     <tr className="bg-carbon text-hueso">
                       <td colSpan={esAdmin ? 7 : 5} className="px-3 py-2 text-xs font-semibold uppercase tracking-wide">{g.titulo}</td>
@@ -541,13 +554,24 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
                     {esAdmin && bloqueGrupo(g)}
                   </Fragment>
                 ))}
-                {grupos.length > 1 && filaTotal('TOTAL (contrato inicial + adicionales)', totalGeneral, true)}
-                {esAdmin && grupos.length > 1 && rf && (
+                {gruposContrato.length > 1 && filaTotal('TOTAL (contrato inicial + adicionales)', totalContrato, true)}
+                {esAdmin && gruposContrato.length > 1 && rf && (
                   <tr className="bg-carbon text-hueso font-bold border-t-2 border-dorado">
                     <td className="px-3 py-2" colSpan={2}>TOTAL AL CLIENTE (contrato + adicionales{fin?.modalidad_facturacion !== 'SIN_FACTURA' ? ', con IVA' : ''})</td>
                     <td className="px-3 py-2 text-right">{formatoPesos(rf.total_con_iva)}</td>
                     <td colSpan={4} />
                   </tr>
+                )}
+                {grupoFuera && (
+                  <Fragment key="fuera">
+                    <tr><td colSpan={esAdmin ? 7 : 5} className="h-4" /></tr>
+                    <tr className="bg-[#3b5b7a] text-white">
+                      <td colSpan={esAdmin ? 7 : 5} className="px-3 py-2 text-xs font-semibold uppercase tracking-wide">{grupoFuera.titulo}</td>
+                    </tr>
+                    {grupoFuera.capitulos.map((c) => filaCapitulo(c))}
+                    {filaTotal(`Subtotal ${grupoFuera.tituloCorto}`, grupoFuera.totales, false)}
+                    {esAdmin && bloqueGrupo(grupoFuera)}
+                  </Fragment>
                 )}
               </tbody>
             </table>
@@ -566,7 +590,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
           <div className="bg-white rounded-lg max-w-md w-full" onClick={(e) => e.stopPropagation()}>
             <div className="bg-carbon text-hueso px-5 py-3 flex items-center justify-between rounded-t-lg">
               <div>
-                <p className="font-semibold">Nuevo capítulo de adicionales</p>
+                <p className="font-semibold">{capForm.fuera ? 'Nuevo capítulo por fuera del contrato' : 'Nuevo capítulo de adicionales'}</p>
                 <p className="text-xs text-gris-calido">Queda al final del presupuesto con el siguiente número de capítulo.</p>
               </div>
               <button type="button" onClick={() => setCapForm(null)} className="text-hueso hover:text-dorado text-lg leading-none px-2">✕</button>
@@ -577,12 +601,16 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
                 <input required autoFocus value={capForm.nombre} onChange={(e) => setCapForm({ ...capForm, nombre: e.target.value })}
                   placeholder="Ej. ADICIONALES DE OBRA" className="w-full border rounded px-3 py-2 text-sm" />
               </div>
+              {!capForm.fuera && (
               <label className="flex items-start gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={capForm.pagadoCliente} onChange={(e) => setCapForm({ ...capForm, pagadoCliente: e.target.checked })} className="mt-0.5" />
                 <span>Pagado directamente por el cliente</span>
               </label>
+              )}
               <p className="text-[11px] text-neutral-500">
-                {capForm.pagadoCliente
+                {capForm.fuera
+                  ? 'Actividades o suministros por fuera del contrato (p. ej. equipos): se valoran igual que el contrato (costo + el % del proyecto, con su IVA), se compran y controlan aquí, pero son una cuenta independiente: no suman al valor del contrato ni a sus cortes; en la Caja tienen su propia línea de cobro.'
+                  : capForm.pagadoCliente
                   ? 'El cliente le paga directo al proveedor: no se cobra, no entra a la caja de HABITATUM y queda como informativo.'
                   : 'Se valora igual que el contrato inicial: escribes el costo (antes de AIU) y la venta se calcula con el AIU/utilidad del proyecto, con su IVA.'}
               </p>
@@ -604,7 +632,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
             <div className="bg-carbon text-hueso px-5 py-3 flex items-center justify-between rounded-t-lg">
               <div>
                 <p className="font-semibold">{itemForm.id ? 'Editar ítem adicional' : 'Agregar ítem adicional'}</p>
-                <p className="text-xs text-gris-calido">{capItemForm?.tipo === 'ADICIONAL' ? 'Escribe el costo antes de AIU: la venta se calcula con el AIU/utilidad del proyecto.' : 'Sin utilidad: el costo es igual al valor que se le reconoce al cliente.'}</p>
+                <p className="text-xs text-gris-calido">{CON_VENTA.includes(capItemForm?.tipo) ? 'Escribe el costo antes de AIU: la venta se calcula con el AIU/utilidad del proyecto.' : 'Sin utilidad: el costo es igual al valor que se le reconoce al cliente.'}</p>
               </div>
               <button type="button" onClick={() => setItemForm(null)} className="text-hueso hover:text-dorado text-lg leading-none px-2">✕</button>
             </div>
@@ -640,7 +668,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
                   <input type="number" inputMode="decimal" step="any" value={itemForm.cantidad} onChange={(e) => setItemForm({ ...itemForm, cantidad: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-right" />
                 </div>
                 <div>
-                  <label className="text-xs text-neutral-500 block mb-1">{capItemForm?.tipo === 'ADICIONAL' ? 'Valor unitario (costo)' : 'Valor unitario'}</label>
+                  <label className="text-xs text-neutral-500 block mb-1">{CON_VENTA.includes(capItemForm?.tipo) ? 'Valor unitario (costo)' : 'Valor unitario'}</label>
                   <input type="number" inputMode="decimal" step="any" value={itemForm.valor_unitario} onChange={(e) => setItemForm({ ...itemForm, valor_unitario: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-right" />
                 </div>
               </div>
@@ -650,7 +678,7 @@ export default function PresupuestoTodoCosto({ usuario, proyecto }) {
                   disabled={itemForm.cantidad !== '' && itemForm.valor_unitario !== ''}
                   onChange={(e) => setItemForm({ ...itemForm, valor_parcial: e.target.value })} className="w-full border rounded px-3 py-2 text-sm text-right disabled:bg-neutral-100" />
               </div>
-              {capItemForm?.tipo === 'ADICIONAL' ? (
+              {CON_VENTA.includes(capItemForm?.tipo) ? (
                 <p className="text-right text-sm">Costo del ítem: <strong>{formatoPesos(Math.round(valorItemForm))}</strong> · venta al cliente: <strong>{formatoPesos(Math.round(valorItemForm * factorVenta))}</strong></p>
               ) : (
                 <p className="text-right text-sm">Valor del ítem: <strong>{formatoPesos(Math.round(valorItemForm))}</strong></p>

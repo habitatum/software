@@ -83,7 +83,7 @@ export default function Caja() {
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const [mov, setMov] = useState({ tipo: 'INGRESO_CLIENTE', fecha: hoy(), valor: '', concepto: '', beneficiario: '' });
+  const [mov, setMov] = useState({ tipo: 'INGRESO_CLIENTE', fecha: hoy(), valor: '', concepto: '', beneficiario: '', ambito: 'CONTRATO' });
   const [conc, setConc] = useState({ fecha: hoy(), saldo_banco: '', nota: '' });
   const [hito, setHito] = useState({ concepto: '', valor: '', fecha_estimada: '' });
   const [cajaMenor, setCajaMenor] = useState([]);
@@ -142,9 +142,11 @@ export default function Caja() {
         proyecto_id: proyecto.id, tipo: mov.tipo, fecha: mov.fecha, valor: Number(mov.valor),
         concepto: mov.concepto.trim(), beneficiario: mov.tipo === 'RETIRO_UTILIDAD' ? (mov.beneficiario.trim() || null) : null,
         registrado_por: usuario.id,
+        // 091: un ingreso del cliente se abona al contrato o a las actividades por fuera del contrato.
+        ambito: mov.tipo === 'INGRESO_CLIENTE' ? (mov.ambito || 'CONTRATO') : 'CONTRATO',
       });
       if (e) throw e;
-      setMov({ tipo: mov.tipo, fecha: hoy(), valor: '', concepto: '', beneficiario: '' });
+      setMov({ tipo: mov.tipo, fecha: hoy(), valor: '', concepto: '', beneficiario: '', ambito: mov.ambito || 'CONTRATO' });
       setPanel(null);
     });
   }
@@ -316,6 +318,13 @@ export default function Caja() {
               <input type="number" inputMode="decimal" placeholder={mov.tipo === 'AJUSTE' ? 'Valor (+ o −)' : 'Valor'} value={mov.valor} onChange={(e) => setMov({ ...mov, valor: e.target.value })} className={CAMPO} />
             </div>
             <input placeholder="Concepto" value={mov.concepto} onChange={(e) => setMov({ ...mov, concepto: e.target.value })} className={CAMPO} />
+            {mov.tipo === 'INGRESO_CLIENTE' && Number(d?.cobro?.fuera?.valor) > 0 && (
+              <div className="flex gap-4 text-sm">
+                <span className="text-neutral-500">Se abona a:</span>
+                <label className="flex items-center gap-1"><input type="radio" checked={(mov.ambito || 'CONTRATO') === 'CONTRATO'} onChange={() => setMov({ ...mov, ambito: 'CONTRATO' })} /> Contrato</label>
+                <label className="flex items-center gap-1"><input type="radio" checked={mov.ambito === 'FUERA_CONTRATO'} onChange={() => setMov({ ...mov, ambito: 'FUERA_CONTRATO' })} /> Por fuera del contrato</label>
+              </div>
+            )}
             {mov.tipo === 'RETIRO_UTILIDAD' && (
               <input placeholder="Socio que recibe (ej. Andrés Hincapié)" value={mov.beneficiario} onChange={(e) => setMov({ ...mov, beneficiario: e.target.value })} className={CAMPO} />
             )}
@@ -425,7 +434,7 @@ export default function Caja() {
               <div className="bg-hueso border-b border-gris-calido px-4 py-2.5"><h2 className="font-semibold">Proyección al cierre</h2></div>
               <div className="p-4">
                 <Fila etiqueta="Saldo en libros" valor={d.saldo_libros} />
-                <Fila etiqueta="Por cobrar al cliente" valor={d.por_cobrar} signo="+" color="text-green-700" nota={`De ${formatoPesos(d.contrato.total)} pactados (contrato + adicionales)`} />
+                <Fila etiqueta="Por cobrar al cliente" valor={d.por_cobrar} signo="+" color="text-green-700" nota={`De ${formatoPesos(d.contrato.total)} pactados (contrato + adicionales)${Number(d.contrato.fuera) > 0 ? ` y ${formatoPesos(d.contrato.fuera)} por fuera del contrato` : ''}`} />
                 <div className="py-1.5">
                   <div className="flex justify-between gap-3 text-sm">
                     <span>Costo que falta por ejecutar</span>
@@ -586,6 +595,15 @@ export default function Caja() {
                       <span className="font-medium">Pagos de adicionales</span>
                       <span className="tabular-nums text-neutral-700">Adicionales {formatoPesos(d.cobro.adicionales.valor)} · Pagado {formatoPesos(d.cobro.adicionales.pagado)} · Pendiente <b>{formatoPesos(d.cobro.adicionales.pendiente)}</b></span>
                     </p>
+                    {Number(d.cobro.fuera?.valor) > 0 && (
+                      <p className="flex flex-wrap justify-between gap-2 border-t pt-1">
+                        <span className="font-medium text-[#243b52]">Por fuera del contrato</span>
+                        <span className="tabular-nums text-neutral-700">{formatoPesos(d.cobro.fuera.valor)} · Pagado {formatoPesos(d.cobro.fuera.pagado)} · Pendiente <b>{formatoPesos(d.cobro.fuera.pendiente)}</b></span>
+                      </p>
+                    )}
+                    {Number(d.cobro.fuera?.excedente) > 0 && (
+                      <p className="text-xs text-amber-800">Se abonaron {formatoPesos(d.cobro.fuera.excedente)} más que el valor de las actividades por fuera del contrato.</p>
+                    )}
                     {Number(d.cobro.excedente) > 0 && (
                       <p className="text-xs text-amber-800">El cliente pagó {formatoPesos(d.cobro.excedente)} más que el contrato y los adicionales.</p>
                     )}
