@@ -53,6 +53,7 @@ export default function PaginaOtrosi() {
   const { usuario, cargando } = useUsuarioActual();
   const { proyecto } = useProyectoActual();
   const [datos, setDatos] = useState(null);
+  const [sucio, setSucio] = useState(false); // cambios en pantalla sin guardar
   const [f, setF] = useState(null);
   const [adicionales, setAdicionales] = useState([]);
   const [itemsContrato, setItemsContrato] = useState([]);
@@ -85,6 +86,7 @@ export default function PaginaOtrosi() {
     // Garantías: todas las opciones de la plantilla, marcadas las que trae el otrosí.
     const opciones = data.plantilla?.garantias_exigidas?.opciones || [];
     const gOt = Object.fromEntries((o.garantias || []).map((g) => [g.clave, g]));
+    setSucio(false);
     setF({
       fecha_firma: o.fecha_firma || '', lugar_firma: o.lugar_firma || '', motivo: o.motivo || '',
       prorroga: !!o.nueva_fecha_terminacion, nueva_fecha_terminacion: o.nueva_fecha_terminacion || '',
@@ -163,7 +165,7 @@ export default function PaginaOtrosi() {
   const o = datos.otrosi;
   const k = datos.contrato;
   const conImp = ['IVA', 'AIU', 'IVA_UTILIDAD'].includes(k.regimen_impuesto);
-  const set = (campo, v) => setF((x) => ({ ...x, [campo]: v }));
+  const set = (campo, v) => { setSucio(true); setF((x) => ({ ...x, [campo]: v })); };
   const anticipoSugerido = Math.round((calc?.adicion || 0) * num(f.anticipo_pct) / 100);
   const ocAnticipo = anticipos.find((a) => a.id === f.anticipo_oc_id) || (datos.anticipo_oc?.id === f.anticipo_oc_id ? datos.anticipo_oc : null);
   const itemsCambiables = itemsContrato.filter((i) => i.otrosi_id !== otrosiId);
@@ -209,7 +211,12 @@ export default function PaginaOtrosi() {
       headers: { Authorization: `Bearer ${await token()}` },
     });
   }
-  const vistaPrevia = () => ejecutar('vista', async (s) => { if (!bloqueado && estado === 'BORRADOR') await guardarEn(s); await abrirPdf(); });
+  // Con cambios sin guardar sobre un otrosí Generado/Firmado por HABITATUM, el PDF saldría de la foto fija anterior:
+  // se guardan primero (vuelve a Borrador) para que el PDF muestre lo que está en pantalla.
+  const vistaPrevia = () => {
+    if (!bloqueado && sucio && estado !== 'BORRADOR' && !window.confirm('Tiene cambios sin guardar. Para verlos en el PDF se guardan y el otrosí vuelve a Borrador (luego debe generarlo otra vez). ¿Continuar?')) return;
+    ejecutar('vista', async (s) => { if (!bloqueado && (estado === 'BORRADOR' || sucio)) await guardarEn(s); await abrirPdf(); });
+  };
   function generar() {
     if (!window.confirm(`¿Generar el Otrosí No. ${o.numero}? Queda guardada la foto fija del documento para firmar.`)) return;
     ejecutar('generar', async (s) => {
@@ -233,6 +240,7 @@ export default function PaginaOtrosi() {
   }
   // 092: firma electrónica del representante legal (solo todo costo, otrosí Generado).
   function firmarHabitatum() {
+    if (sucio) { setError('Tiene cambios sin guardar: lo que se firma es el otrosí generado. Guarde y vuelva a generar el otrosí antes de firmar.'); return; }
     if (!window.confirm(`Vas a firmar el Otrosí No. ${o.numero} del contrato ${k.numero_contrato} por ${formatoPesos(o.total)} como representante legal de HABITATUM S.A.S., con tu firma guardada.\n\nEl PDF queda congelado con tu firma y el pie de auditoría. ¿Firmar?`)) return;
     ejecutar('firmaH', async () => {
       const r = await fetch(`/api/contratos/${id}/otrosies/${otrosiId}/firmar`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}` } });
@@ -296,7 +304,7 @@ export default function PaginaOtrosi() {
           </div>
           <div className="flex flex-wrap gap-2">
             <button onClick={vistaPrevia} disabled={!!trabajando} className="border px-3 py-2 rounded text-sm disabled:opacity-50">
-              {trabajando === 'vista' ? 'Generando…' : estado === 'BORRADOR' ? 'Vista previa PDF' : 'Descargar PDF'}
+              {trabajando === 'vista' ? 'Generando…' : (estado === 'BORRADOR' || sucio) ? 'Vista previa PDF' : 'Descargar PDF'}
             </button>
             {esAdmin && estado === 'GENERADO' && datos.plantilla?.contratante_fijo && (
               <button onClick={firmarHabitatum} disabled={!!trabajando} className="bg-emerald-700 text-white px-3 py-2 rounded text-sm disabled:opacity-50">
@@ -315,6 +323,7 @@ export default function PaginaOtrosi() {
         )}
         {estado === 'BORRADOR' && !esAdmin && puedeEditar && !o.solicitado_en && <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">Prepare el otrosí y presione "Enviar a aprobación". El administrador lo aprueba, lo genera y lo firma.</p>}
         {estado === 'FIRMADO' && <p className="text-xs text-green-900 bg-green-50 border border-green-200 rounded p-3">Otrosí firmado: bloqueado. Su valor ya está sumado al valor vigente del contrato.</p>}
+        {sucio && estado !== 'BORRADOR' && !bloqueado && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded p-3">Tiene cambios sin guardar. El PDF generado todavía no los incluye: guarde y vuelva a generar el otrosí.</p>}
         {estado === 'FIRMADO_HABITATUM' && <p className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded p-3">Firmado electrónicamente por HABITATUM: el PDF quedó congelado con la firma y el pie de auditoría. Falta la firma del contratista: descárguelo, hágalo firmar y suba el escaneado abajo. Su valor suma al contrato cuando quede Firmado.</p>}
         {estado === 'GENERADO' && esAdmin && <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded p-3">Generado. Si guarda cambios vuelve a Borrador y debe generarlo otra vez. Cuando esté firmado, suba el escaneado abajo.</p>}
 
