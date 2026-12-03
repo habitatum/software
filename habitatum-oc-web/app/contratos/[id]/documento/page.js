@@ -427,6 +427,7 @@ export default function DocumentoContrato() {
                           <>
                             <button type="button" onClick={() => verAnexo(a)} className="underline text-carbon">📎 {a.archivo || 'Ver adjunto'}</button>
                             <span className="text-neutral-400">{a.tamano ? `${(a.tamano / 1048576).toFixed(1)} MB` : ''}{/excel|sheet/.test(a.tipo || '') ? ' · Excel: no se pega al PDF' : ''}</span>
+                            {!bloqueado && <button type="button" title="El documento sigue nombrado en la Cláusula 3, pero no se pega al final del contrato" onClick={() => setAnexo(i, { path: null, tipo: null, archivo: null, tamano: null })} className="border border-red-200 text-red-700 rounded px-2 py-1">Quitar archivo</button>}
                           </>
                         ) : <span className="text-neutral-400">Sin archivo adjunto</span>}
                         {!bloqueado && (
