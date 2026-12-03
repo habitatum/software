@@ -47,6 +47,9 @@ function EnPdf({ donde, children }) {
   );
 }
 
+// Nombre único por descarga: evita abrir una copia vieja con el mismo nombre en Descargas.
+const sello = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '');
+
 export default function PaginaOtrosi() {
   const { id, otrosiId } = useParams();
   const router = useRouter();
@@ -207,7 +210,7 @@ export default function PaginaOtrosi() {
     }, 'Enviado a aprobación. El administrador lo revisa y lo genera.');
   }
   async function abrirPdf() {
-    await compartirOAbrirArchivo(`/api/contratos/${id}/otrosies/${otrosiId}/pdf`, `Otrosí No. ${o.numero} - Contrato ${k.numero_contrato}.pdf`, {
+    await compartirOAbrirArchivo(`/api/contratos/${id}/otrosies/${otrosiId}/pdf`, `Otrosí No. ${o.numero} - Contrato ${k.numero_contrato} - ${(ESTADOS[estado]?.[0] || estado || '').replace(/,.*/, '')} ${sello()}.pdf`, {
       headers: { Authorization: `Bearer ${await token()}` },
     });
   }

@@ -49,6 +49,9 @@ function Campo({ etiqueta, children, ayuda, ancho }) {
   );
 }
 
+// Nombre único por descarga: evita abrir una copia vieja con el mismo nombre en Descargas.
+const sello = () => new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/:/g, '');
+
 export default function DocumentoContrato() {
   const { id } = useParams();
   const { usuario, cargando } = useUsuarioActual();
@@ -123,14 +126,14 @@ export default function DocumentoContrato() {
       const { data, error: err } = await s.rpc('generar_documento_contrato', { p_contrato: id });
       if (err) throw err;
       setDatos(data); setF(precargar(data));
-      await compartirOAbrirArchivo(`/api/contratos/${id}/documento/pdf`, `Contrato ${datos.contrato.numero_contrato}.pdf`, {
+      await compartirOAbrirArchivo(`/api/contratos/${id}/documento/pdf`, `Contrato ${datos.contrato.numero_contrato} - ${(ESTADOS[estado]?.[0] || estado || '').replace(/,.*/, '')} ${sello()}.pdf`, {
         headers: { Authorization: `Bearer ${await token()}` }, ...conAdjuntos(adjuntosDe(data.snapshot?.documento?.anexos_integrales)),
       });
     }, 'Contrato generado: quedó guardada la foto fija del documento.');
   }
   async function vistaPrevia() {
     setError(''); setTrabajando('vista');
-    await compartirOAbrirArchivo(`/api/contratos/${id}/documento/pdf`, `Vista previa ${datos.contrato.numero_contrato}.pdf`, {
+    await compartirOAbrirArchivo(`/api/contratos/${id}/documento/pdf`, `Vista previa ${datos.contrato.numero_contrato} ${sello()}.pdf`, {
       method: 'POST', body: JSON.stringify({ form: f }),
       headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, ...conAdjuntos(adjuntosDe(f.anexos_integrales)),
     });
@@ -138,7 +141,7 @@ export default function DocumentoContrato() {
   }
   async function descargar() {
     setTrabajando('pdf');
-    await compartirOAbrirArchivo(`/api/contratos/${id}/documento/pdf`, `Contrato ${datos.contrato.numero_contrato}.pdf`, {
+    await compartirOAbrirArchivo(`/api/contratos/${id}/documento/pdf`, `Contrato ${datos.contrato.numero_contrato} - ${(ESTADOS[estado]?.[0] || estado || '').replace(/,.*/, '')} ${sello()}.pdf`, {
       headers: { Authorization: `Bearer ${await token()}` },
       ...conAdjuntos(adjuntosDe(datos.snapshot?.documento?.anexos_integrales ?? datos.documento?.anexos_integrales)),
     });
