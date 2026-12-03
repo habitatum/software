@@ -485,9 +485,8 @@ function abrirAgregarItem() {
               <Dato label="Valor total presupuesto" valor={formatoPesos(presupuesto.valor_total)} />
             </div>
 
-            <div className={`bg-carbon text-hueso rounded-lg p-5 grid grid-cols-1 ${totalAdicionales > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-4 text-sm`}>
+            <div className={`bg-carbon text-hueso rounded-lg p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm`}>
               <FilaResumenGrande label={totalAdicionales > 0 ? 'Presupuesto inicial' : 'Presupuestado'} valor={totalPresupuestado} />
-              {totalAdicionales > 0 && <FilaResumenGrande label="Adicionales aprobados" valor={totalAdicionales} />}
               <FilaResumenGrande label={totalAdicionales > 0 ? `Ejecutado (ítems) · adicionales ${formatoPesos(ejecutadoAdicionales)}` : 'Ejecutado (ítems)'} valor={totalEjecutado} />
               <FilaResumenGrande label={totalAdicionales > 0 ? 'Saldo (inicial + adicionales − ejecutado)' : 'Saldo'} valor={totalPresupuestado + totalAdicionales - totalEjecutado} />
             </div>

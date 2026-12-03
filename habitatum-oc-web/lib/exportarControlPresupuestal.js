@@ -340,14 +340,11 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
 
   const hayAdic = sumaAdic > 0 || sumaAdicAcum !== 0;
   const filaDirectos = fila;
-  const filaAdic = hayAdic ? fila + 1 : null;
-  const filaConAdic = hayAdic ? fila + 2 : null;
-  const filaIndirectos = fila + (hayAdic ? 3 : 1);
-  const filaValorTotal = filaIndirectos + 1;
+  const filaIndirectos = fila + 1;
+  const filaValorTotal = fila + 2;
 
   const filasTotales = [
-    { fila: filaDirectos, texto: hayAdic ? 'TOTAL COSTOS DIRECTOS (presupuesto inicial; ejecutado con adicionales) =' : 'TOTAL COSTOS DIRECTOS =', base: directoInicial, porCorte: sumaDirectoPorCorte, acum: sumaDirectoAcum, indirecto: false },
-    ...(hayAdic ? [{ fila: filaAdic, texto: 'ADICIONALES APROBADOS (ejecutado: de los cuales, adicionales) =', base: sumaAdic, porCorte: sumaAdicPorCorte, acum: sumaAdicAcum, indirecto: false, soloAdic: true, suave: true }] : []),
+    { fila: filaDirectos, texto: 'TOTAL COSTOS DIRECTOS =', base: directoInicial, porCorte: sumaDirectoPorCorte, acum: sumaDirectoAcum, indirecto: false },
     { fila: filaIndirectos, texto: 'TOTAL COSTOS INDIRECTOS =', base: sumaIndirecto, porCorte: sumaIndirectoPorCorte, acum: sumaIndirectoAcum, indirecto: true },
   ];
   filasTotales.forEach(({ fila: filaFila, texto, base, porCorte, acum, indirecto, soloAdic = false, suave = false }) => {
@@ -384,18 +381,6 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
     }
     estilizarCelda(celdaAcum, { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO });
   });
-
-  // Fila informativa: presupuesto inicial + adicionales aprobados (solo en la columna de presupuesto).
-  if (hayAdic) {
-    hoja.mergeCells(filaConAdic, 1, filaConAdic, 5);
-    const ct = hoja.getCell(filaConAdic, 1);
-    ct.value = 'PRESUPUESTO TOTAL CON ADICIONALES (informativo) =';
-    estilizarCelda(ct, { negrita: true, relleno: HUESO, colorTexto: CARBON, numero: false, alineacion: 'right' });
-    [2, 3, 4, 5].forEach((c) => estilizarCelda(hoja.getCell(filaConAdic, c), { negrita: true, relleno: HUESO, colorTexto: CARBON, numero: false }));
-    const cb = hoja.getCell(filaConAdic, 6);
-    cb.value = { formula: `F${filaDirectos}+F${filaAdic}`, result: directoInicial + sumaAdic };
-    estilizarCelda(cb, { negrita: true, relleno: HUESO, colorTexto: CARBON });
-  }
 
   // VALOR TOTAL = TOTAL COSTOS DIRECTOS + TOTAL COSTOS INDIRECTOS (fórmula
   // que referencia esas dos filas de arriba, no vuelve a sumar los ítems).
@@ -467,11 +452,12 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
       const presN = num(pres);
       // Fila de directos con adicionales: el % compara lo ejecutado SIN adicionales contra el presupuesto inicial.
       const restaAdic = hayAdic && (r === filaDirectos || r === filaValorTotal);
-      const acumN = restaAdic && num(acum) !== null ? num(acum) - num(hoja.getCell(filaAdic, colVrParcialTotalAcum).value) : num(acum);
+      // (lo ejecutado de los adicionales se toma de los ítems del capítulo ADIC, que ya están en la hoja).
+      const acumN = restaAdic && num(acum) !== null ? num(acum) - sumaAdicAcum : num(acum);
       const pctN = presN && presN > 0 && acumN !== null ? acumN / presN : null;
       const estado = pctN === null ? '' : (pctN > 1 ? '🔴 SOBREGIRO' : (pctN >= 0.9 ? '🟡 ALERTA' : '🟢 OK'));
       const celdaPct = hoja.getCell(r, colPctSemaforo);
-      const numerador = restaAdic ? `(${letraAcumSem}${r}-${letraAcumSem}${filaAdic})` : `${letraAcumSem}${r}`;
+      const numerador = restaAdic ? `(${letraAcumSem}${r}-(${formulaCategoria(colVrParcialTotalAcum, false, true)}))` : `${letraAcumSem}${r}`;
       celdaPct.value = { formula: `IFERROR(IF(${letraPres}${r}>0,${numerador}/${letraPres}${r},""),"")`, result: pctN === null ? '' : pctN };
       estilizarCelda(celdaPct, { alineacion: 'right', numero: false, relleno: estado ? COLORES[estado].fondo : undefined, colorTexto: estado ? COLORES[estado].texto : undefined });
       celdaPct.numFmt = '0.0%';
