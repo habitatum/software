@@ -1,6 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
 import { telegramFetch, probarModelosGemini } from '@/lib/telegramComun';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
+
 export const maxDuration = 60;
 
 // Activa en el webhook del bot la recepción de botones (callback_query), que

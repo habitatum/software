@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 // "Reemplazar" el soporte de un gasto de caja menor (065): solo admin. Sube la foto o el PDF real del proveedor
 // (o el recibo firmado) a `soportes-oc` y lo deja como soporte del gasto. El número de recibo se conserva.
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function POST(request, { params }) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

@@ -2,6 +2,9 @@ import { createClient } from '@supabase/supabase-js';
 import { telegramFetch, llamarGemini } from '@/lib/telegramComun';
 import { procesarMensajeFinanzas, procesarCallbackFinanzas } from '@/lib/telegramFinanzas';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
+
 // La lectura de facturas con IA puede tardar varios segundos.
 export const maxDuration = 60;
 

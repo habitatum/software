@@ -6,6 +6,7 @@ import { recalcular, tituloCorte } from '@/lib/cortesCliente';
 // Acta de corte / liquidación al cliente (057). Exige sesión de ADMIN: los datos se piden a la
 // base de datos CON el token del usuario, así corte_cliente_detalle aplica su chequeo es_admin().
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function GET(request, { params }) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

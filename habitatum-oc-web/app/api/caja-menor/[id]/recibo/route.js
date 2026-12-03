@@ -4,6 +4,7 @@ import { generarReciboCajaMenor } from '@/lib/reciboCajaMenor';
 // "Generar recibo" desde la App (065): solo admin. Asigna número (si no lo tenía) y beneficiario con el token
 // del usuario (la función exige es_admin) y genera el PDF que queda como soporte del gasto.
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function POST(request, { params }) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

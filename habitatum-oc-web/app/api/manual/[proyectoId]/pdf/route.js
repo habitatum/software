@@ -7,6 +7,7 @@ import PlantillaManualPDF from '@/lib/PlantillaManualPDF';
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function GET(request, { params }) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

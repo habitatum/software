@@ -5,6 +5,7 @@ import { clienteConToken, ipDe, firmaGuardada, datosFirma, sha256 } from '@/lib/
 
 // 092 · Firmar el documento del contrato con la firma guardada del representante legal (solo admin, todo costo).
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function POST(request, { params }) {
   const s = clienteConToken(request);

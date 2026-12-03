@@ -4,6 +4,7 @@ import PlantillaActaPDF from '@/lib/PlantillaActaPDF';
 
 // 081 · PDF del Acta de inicio / Acta de entrega con lo que hay en el formulario (solo admin).
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function POST(request) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

@@ -8,7 +8,7 @@ export function clienteConToken(request) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) return null;
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` }, fetch: (u, o) => fetch(u, { ...o, cache: 'no-store' }) }, auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 

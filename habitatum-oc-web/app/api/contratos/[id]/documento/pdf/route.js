@@ -10,12 +10,13 @@ import { pdfGuardado } from '@/lib/firmaHabitatum';
 // Todo costo (068): los adjuntos de los documentos que hacen parte integral se pegan en el navegador
 // (lib/adjuntarAnexosContrato.js), no aquí: Vercel no responde más de 4,5 MB.
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 function cliente(request) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) return null;
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
+    global: { headers: { Authorization: `Bearer ${token}` }, fetch: (u, o) => fetch(u, { ...o, cache: 'no-store' }) },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

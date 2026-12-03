@@ -4,6 +4,7 @@ import PlantillaCortePDF from '@/lib/PlantillaCortePDF';
 
 const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 const r2 = (n) => Math.round(n * 100) / 100;
 

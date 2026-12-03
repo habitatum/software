@@ -9,6 +9,7 @@ const supabase = createClient(
 
 // Siempre se genera con los datos del momento (nunca desde caché).
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function GET(request, { params }) {
   const { id } = params;

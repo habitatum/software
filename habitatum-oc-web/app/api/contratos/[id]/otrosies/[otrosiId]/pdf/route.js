@@ -7,12 +7,13 @@ import { pdfGuardado } from '@/lib/firmaHabitatum';
 // 085 · PDF del otrosí. Exige sesión (los datos se leen con el token del usuario).
 // GENERADO o FIRMADO → sale de la foto fija (no cambia); BORRADOR → datos actuales con marca BORRADOR.
 export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
 
 export async function GET(request, { params }) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
   if (!token) return new Response('Inicie sesión.', { status: 401 });
   const s = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` }, fetch: (u, o) => fetch(u, { ...o, cache: 'no-store' }) }, auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data, error } = await s.rpc('otrosi_datos', { p_otrosi: params.otrosiId });
   if (error || !data) return new Response(error?.message || 'Otrosí no encontrado', { status: 404 });
@@ -36,7 +37,6 @@ export async function GET(request, { params }) {
   const buffer = await renderToBuffer(PlantillaOtrosiPDF({ m, borrador: estado === 'BORRADOR' }));
   const nombre = `Otrosí No. ${m.nOt} - Contrato ${m.numero}.pdf`.replace(/[\\/:*?"<>|]/g, '');
   return new Response(buffer, {
-    headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(nombre)}`, 'Cache-Control': 'no-store',
-      'X-Diag': encodeURIComponent(JSON.stringify({ src: fuente === data ? 'live' : 'snap', og: (fuente.otrosi?.garantias || []).map((g) => g.clave), mg: m.garantias.map((g) => g.amparo.slice(0, 12)) })) },
+    headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(nombre)}`, 'Cache-Control': 'no-store' },
   });
 }

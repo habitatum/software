@@ -2,6 +2,9 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { correoSinteticoDeUsuario, generarContrasenaTemporal } from '@/lib/usuarioInterno';
 
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
+
 // Usa la SERVICE ROLE KEY (solo disponible en el servidor, nunca en el navegador)
 // para poder crear usuarios e invitarlos por correo.
 const supabaseAdmin = createClient(
