@@ -107,11 +107,15 @@ function Pie({ m, nombre }) {
   );
 }
 
-function Firmas({ lista }) {
+// 092: firma electrónica de HABITATUM (imagen sobre la línea del contratante + pie de auditoría).
+function Firmas({ lista, firma }) {
   return (
     <View style={e.firmas} wrap={false}>
       {lista.map((f, i) => (
         <View key={i} style={e.firma}>
+          {firma?.img && f.rol === 'EL CONTRATANTE' && /HABITATUM/i.test(f.nombre || '') ? (
+            <Image src={firma.img} style={{ position: 'absolute', left: 10, top: -54, width: 120, height: 50, objectFit: 'contain', objectPosition: 'left bottom' }} />
+          ) : null}
           <View style={e.raya}>
             <Text style={e.rol}>{f.rol}</Text>
             <Text style={e.firmaNom}>{f.nombre}</Text>
@@ -148,7 +152,7 @@ function TablaGarantias({ m }) {
   );
 }
 
-export default function PlantillaOtrosiPDF({ m, borrador }) {
+export default function PlantillaOtrosiPDF({ m, borrador, firma = null }) {
   const marca = borrador ? <Text fixed style={{ position: 'absolute', top: 300, left: 60, fontSize: 64, color: '#b88a52', opacity: 0.12, transform: 'rotate(-30deg)' }}>BORRADOR</Text> : null;
   return (
     <Document title={`Otrosí No. ${m.nOt} · Contrato ${m.numero}`} author="HABITATUM S.A.S.">
@@ -187,7 +191,8 @@ export default function PlantillaOtrosiPDF({ m, borrador }) {
         <View wrap={false}>
           <Text style={e.h1}>V. FIRMAS</Text>
           <Text style={e.just}>Las Partes manifiestan su conformidad con el presente Otrosí y su Anexo 1, y lo suscriben en el lugar y la fecha indicados en las Condiciones del Otrosí.</Text>
-          <Firmas lista={m.firmas} />
+          <Firmas lista={m.firmas} firma={firma} />
+          {firma?.texto ? <Text style={[e.nota, { marginTop: 6 }]}>{firma.texto}</Text> : null}
         </View>
         <Text style={e.cierre}>— Sin texto posterior a esta línea —</Text>
         <Pie m={m} nombre={`Otrosí No. ${m.nOt} · Contrato No. ${m.numero}`} />
@@ -275,7 +280,8 @@ export default function PlantillaOtrosiPDF({ m, borrador }) {
             <Text style={{ width: '20%', textAlign: 'right' }}>{pesos(m.v.total_vigente)}</Text>
           </View>
         </View>
-        <Firmas lista={m.firmas} />
+        <Firmas lista={m.firmas} firma={firma} />
+        {firma?.texto ? <Text style={[e.nota, { marginTop: 6 }]}>{firma.texto}</Text> : null}
         <Pie m={m} nombre={`Anexo 1 · Otrosí No. ${m.nOt} · Contrato No. ${m.numero}`} />
       </Page>
     </Document>

@@ -150,7 +150,7 @@ export default function DetalleContrato() {
   const anulado = contrato.estado === 'ANULADO';
   const todoCosto = contrato.proyectos?.modelo_contratacion === 'TODO_COSTO';
   const estadoDoc = (Array.isArray(contrato.contrato_documentos) ? contrato.contrato_documentos[0] : contrato.contrato_documentos)?.estado;
-  const ETIQUETA_DOC = { BORRADOR: 'Borrador', GENERADO: 'Generado', FIRMADO: 'Firmado' };
+  const ETIQUETA_DOC = { BORRADOR: 'Borrador', GENERADO: 'Generado', FIRMADO_HABITATUM: 'Firmado por HABITATUM', FIRMADO: 'Firmado' };
 
   return (
     <div>
@@ -227,7 +227,7 @@ export default function DetalleContrato() {
                 <div className="divide-y">
                   {otrosies.map((o) => (
                     <Link key={o.id} href={`/contratos/${id}/otrosies/${o.id}`} className="flex justify-between gap-2 py-2 hover:bg-hueso/50">
-                      <span>Otrosí No. {o.numero} · <span className={o.estado === 'FIRMADO' ? 'text-green-700' : 'text-amber-700'}>{o.estado === 'FIRMADO' ? 'Firmado' : o.estado === 'GENERADO' ? 'Generado (en trámite)' : o.solicitado_en ? 'Pendiente de aprobación' : 'Borrador (en trámite)'}</span>
+                      <span>Otrosí No. {o.numero} · <span className={o.estado === 'FIRMADO' ? 'text-green-700' : 'text-amber-700'}>{o.estado === 'FIRMADO' ? 'Firmado' : o.estado === 'FIRMADO_HABITATUM' ? 'Firmado por HABITATUM, pendiente contratista' : o.estado === 'GENERADO' ? 'Generado (en trámite)' : o.solicitado_en ? 'Pendiente de aprobación' : 'Borrador (en trámite)'}</span>
                         {o.fecha_firma ? <span className="text-neutral-500"> · {o.fecha_firma}</span> : null}
                         {o.nueva_fecha_terminacion ? <span className="text-neutral-500"> · prórroga al {o.nueva_fecha_terminacion}</span> : null}</span>
                       <span>{formatoPesos(o.total)}</span>

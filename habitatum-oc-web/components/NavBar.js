@@ -29,7 +29,7 @@ export default function NavBar({ usuario, proyecto }) {
   if (usuario?.rol === 'admin' && proyecto?.modelo_contratacion === 'TODO_COSTO') {
     enlaces.splice(4, 0, { href: '/caja', label: 'Caja' });
   }
-  if (usuario?.rol === 'admin') enlaces.push({ href: '/usuarios', label: 'Usuarios' });
+  if (usuario?.rol === 'admin') enlaces.push({ href: '/usuarios', label: 'Usuarios' }, { href: '/mi-firma', label: 'Mi firma' });
 
   return (
     <nav className="bg-carbon text-hueso border-b border-dorado/30 relative z-50">

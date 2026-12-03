@@ -107,11 +107,15 @@ function Pie({ m, nombre }) {
   );
 }
 
-function Firmas({ lista }) {
+// 092: firma electrónica de HABITATUM (imagen sobre la línea del contratante + pie de auditoría).
+function Firmas({ lista, firma }) {
   return (
     <View style={e.firmas} wrap={false}>
       {lista.map((f, i) => (
         <View key={i} style={e.firma}>
+          {firma?.img && f.rol === 'EL CONTRATANTE' && /HABITATUM/i.test(f.nombre || '') ? (
+            <Image src={firma.img} style={{ position: 'absolute', left: 10, top: -54, width: 120, height: 50, objectFit: 'contain', objectPosition: 'left bottom' }} />
+          ) : null}
           <View style={e.raya}>
             <Text style={e.rol}>{f.rol}</Text>
             <Text style={e.firmaNom}>{f.nombre}</Text>
@@ -124,7 +128,7 @@ function Firmas({ lista }) {
   );
 }
 
-export default function PlantillaDocumentoContratoPDF({ m, borrador }) {
+export default function PlantillaDocumentoContratoPDF({ m, borrador, firma = null }) {
   const P = m.P;
   const lineaContrato = [m.proyecto, m.municipio].filter(Boolean).join('  ·  ');
   const lineaAnexo = `${m.proyecto}  ·  Contrato No. ${m.numero}`;
@@ -206,7 +210,8 @@ export default function PlantillaDocumentoContratoPDF({ m, borrador }) {
         <View wrap={false}>
           <Text style={e.h1}>{m.garantias.length > 0 ? 'V' : 'IV'}. FIRMAS</Text>
           <Text style={e.just}>{P.firmas.texto_previo}</Text>
-          <Firmas lista={m.firmas} />
+          <Firmas lista={m.firmas} firma={firma} />
+          {firma?.texto ? <Text style={[e.nota, { marginTop: 6 }]}>{firma.texto}</Text> : null}
         </View>
         <Text style={e.cierre}>{P.documento.cierre}</Text>
         <Pie m={m} nombre={`Contrato No. ${m.numero}`} />
@@ -266,7 +271,8 @@ export default function PlantillaDocumentoContratoPDF({ m, borrador }) {
             ))}
           </View>
         )}
-        <Firmas lista={[...m.firmantesContratante, m.firmanteContratista]} />
+        <Firmas lista={[...m.firmantesContratante, m.firmanteContratista]} firma={firma} />
+        {firma?.texto ? <Text style={[e.nota, { marginTop: 6 }]}>{firma.texto}</Text> : null}
         <Pie m={m} nombre={`Anexo 1 · Contrato No. ${m.numero}`} />
       </Page>
 

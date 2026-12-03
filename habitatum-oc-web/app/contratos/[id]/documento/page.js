@@ -20,6 +20,7 @@ const CAMPO = 'border rounded px-3 py-2 text-sm w-full disabled:bg-neutral-50 di
 const ESTADOS = {
   BORRADOR: ['Borrador', 'bg-amber-100 text-amber-800'],
   GENERADO: ['Generado', 'bg-blue-100 text-blue-800'],
+  FIRMADO_HABITATUM: ['Firmado por HABITATUM, pendiente contratista', 'bg-emerald-100 text-emerald-800'],
   FIRMADO: ['Firmado', 'bg-green-100 text-green-800'],
 };
 const TIPOS_ANEXO = ['application/pdf', 'image/jpeg', 'image/png', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel'];
@@ -143,6 +144,19 @@ export default function DocumentoContrato() {
     });
     setTrabajando('');
   }
+  // 092: firma electrónica del representante legal (solo todo costo, documento Generado).
+  function firmarHabitatum() {
+    const valor = t?.total;
+    if (!window.confirm(`Vas a firmar el contrato ${datos.contrato.numero_contrato} por ${formatoPesos(valor)} como representante legal de HABITATUM S.A.S., con tu firma guardada.\n\nEl PDF queda congelado con tu firma y el pie de auditoría. ¿Firmar?`)) return;
+    ejecutar('firmaH', async () => {
+      const r = await fetch(`/api/contratos/${id}/documento/firmar`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}` } });
+      if (!r.ok) throw new Error(await r.text());
+      const s2 = crearClienteSupabase();
+      const { data } = await s2.rpc('documento_contrato_datos', { p_contrato: id });
+      if (data) { setDatos(data); setF(precargar(data)); }
+    }, 'Contrato firmado por HABITATUM. Descárguelo, hágalo firmar por el contratista y suba el escaneado abajo.');
+  }
+
   function marcarFirmado() {
     if (!archivoFirmado) { setError('Elija el PDF escaneado del contrato firmado.'); return; }
     if (!/\.pdf$/i.test(archivoFirmado.name)) { setError('El contrato firmado debe ser un PDF.'); return; }
@@ -243,8 +257,13 @@ export default function DocumentoContrato() {
             <button type="button" onClick={vistaPrevia} disabled={!!trabajando} className="border border-neutral-300 bg-white px-3 py-2 rounded text-sm disabled:opacity-50">
               {trabajando === 'vista' ? 'Generando…' : 'Vista previa PDF'}
             </button>
-            {(estado === 'GENERADO' || estado === 'FIRMADO') && (
+            {(estado === 'GENERADO' || estado === 'FIRMADO_HABITATUM' || estado === 'FIRMADO') && (
               <button type="button" onClick={descargar} disabled={!!trabajando} className="border border-neutral-300 bg-white px-3 py-2 rounded text-sm disabled:opacity-50">Descargar contrato</button>
+            )}
+            {esAdmin && estado === 'GENERADO' && esTodoCosto(datos) && (
+              <button type="button" onClick={firmarHabitatum} disabled={!!trabajando} className="bg-emerald-700 text-white px-3 py-2 rounded text-sm disabled:opacity-50">
+                {trabajando === 'firmaH' ? 'Firmando…' : 'Firmar con mi firma guardada'}
+              </button>
             )}
             {estado === 'FIRMADO' && datos.documento?.firmado_path && (
               <button type="button" onClick={verFirmado} className="border border-green-300 text-green-800 bg-white px-3 py-2 rounded text-sm">Ver escaneado firmado</button>
@@ -266,6 +285,7 @@ export default function DocumentoContrato() {
         {aviso && <p className="text-green-800 text-sm bg-green-50 border border-green-200 rounded p-3">{aviso}</p>}
         {!esAdmin && <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">Solo el administrador edita, genera y marca como firmado. Usted puede ver y descargar.</p>}
         {estado === 'FIRMADO' && <p className="text-xs text-green-900 bg-green-50 border border-green-200 rounded p-3">Contrato firmado: bloqueado. El PDF sale de la foto fija y no cambia aunque se editen el proyecto, el proveedor o la plantilla.</p>}
+        {estado === 'FIRMADO_HABITATUM' && <p className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded p-3">Firmado electrónicamente por HABITATUM: el PDF quedó congelado con la firma y el pie de auditoría. Falta la firma del contratista: descárguelo, hágalo firmar y suba el escaneado completo abajo. Si guarda cambios, vuelve a Borrador y hay que generar y firmar otra vez. <a href="/mi-firma" className="underline">Mi firma</a></p>}
         {estado === 'GENERADO' && esAdmin && <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded p-3">Generado. Si guarda cambios vuelve a Borrador y debe generarlo otra vez. Cuando esté firmado, suba el escaneado abajo.</p>}
 
         {esAdmin && estado !== 'FIRMADO' && (val.errores.length > 0 || val.avisos.length > 0) && (
@@ -559,7 +579,7 @@ export default function DocumentoContrato() {
           {!bloqueado && <button type="button" onClick={() => set('obligaciones', [...f.obligaciones, ''])} className="border border-dorado text-[#6b4a22] rounded px-3 py-1.5 text-sm">+ Agregar obligación</button>}
         </Seccion>
 
-        {esAdmin && estado === 'GENERADO' && (
+        {esAdmin && (estado === 'GENERADO' || estado === 'FIRMADO_HABITATUM') && (
           <Seccion titulo="Contrato firmado" nota="Suba el PDF escaneado con todas las firmas. Al marcarlo como firmado el contrato queda bloqueado.">
             <div className="flex flex-wrap items-center gap-2">
               <input type="file" accept="application/pdf,.pdf" onChange={(e) => setArchivoFirmado(e.target.files?.[0] || null)} className="text-sm" />

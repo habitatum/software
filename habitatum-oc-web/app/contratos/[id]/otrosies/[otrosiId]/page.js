@@ -19,6 +19,7 @@ const CAMPO = 'border rounded px-3 py-2 text-sm w-full disabled:bg-neutral-50 di
 const ESTADOS = {
   BORRADOR: ['Borrador', 'bg-amber-100 text-amber-800'],
   GENERADO: ['Generado', 'bg-blue-100 text-blue-800'],
+  FIRMADO_HABITATUM: ['Firmado por HABITATUM, pendiente contratista', 'bg-emerald-100 text-emerald-800'],
   FIRMADO: ['Firmado', 'bg-green-100 text-green-800'],
 };
 const num = (v) => Number(v) || 0;
@@ -112,7 +113,7 @@ export default function PaginaOtrosi() {
   useEffect(() => { if (usuario) cargar(); }, [usuario, proyecto?.id]); // eslint-disable-line
 
   const estado = datos?.otrosi?.estado;
-  const bloqueado = !puedeEditar || estado === 'FIRMADO' || (!esAdmin && estado === 'GENERADO');
+  const bloqueado = !puedeEditar || estado === 'FIRMADO' || (!esAdmin && (estado === 'GENERADO' || estado === 'FIRMADO_HABITATUM'));
 
   // Valores en vivo (mismo cálculo que la base de datos).
   const calc = useMemo(() => {
@@ -208,7 +209,7 @@ export default function PaginaOtrosi() {
       headers: { Authorization: `Bearer ${await token()}` },
     });
   }
-  const vistaPrevia = () => ejecutar('vista', async (s) => { if (!bloqueado && estado !== 'GENERADO') await guardarEn(s); await abrirPdf(); });
+  const vistaPrevia = () => ejecutar('vista', async (s) => { if (!bloqueado && estado === 'BORRADOR') await guardarEn(s); await abrirPdf(); });
   function generar() {
     if (!window.confirm(`¿Generar el Otrosí No. ${o.numero}? Queda guardada la foto fija del documento para firmar.`)) return;
     ejecutar('generar', async (s) => {
@@ -230,6 +231,16 @@ export default function PaginaOtrosi() {
       await cargar();
     }, 'Orden de anticipo creada y enlazada al otrosí.');
   }
+  // 092: firma electrónica del representante legal (solo todo costo, otrosí Generado).
+  function firmarHabitatum() {
+    if (!window.confirm(`Vas a firmar el Otrosí No. ${o.numero} del contrato ${k.numero_contrato} por ${formatoPesos(o.total)} como representante legal de HABITATUM S.A.S., con tu firma guardada.\n\nEl PDF queda congelado con tu firma y el pie de auditoría. ¿Firmar?`)) return;
+    ejecutar('firmaH', async () => {
+      const r = await fetch(`/api/contratos/${id}/otrosies/${otrosiId}/firmar`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}` } });
+      if (!r.ok) throw new Error(await r.text());
+      await cargar();
+    }, 'Otrosí firmado por HABITATUM. Descárguelo, hágalo firmar por el contratista y suba el escaneado abajo.');
+  }
+
   function marcarFirmado() {
     if (!archivoFirmado || !/\.pdf$/i.test(archivoFirmado.name)) { setError('Elija el PDF escaneado del otrosí firmado.'); return; }
     if (!window.confirm(`¿Marcar el Otrosí No. ${o.numero} como FIRMADO? Quedará bloqueado y su valor se suma al valor vigente del contrato.`)) return;
@@ -287,6 +298,11 @@ export default function PaginaOtrosi() {
             <button onClick={vistaPrevia} disabled={!!trabajando} className="border px-3 py-2 rounded text-sm disabled:opacity-50">
               {trabajando === 'vista' ? 'Generando…' : estado === 'BORRADOR' ? 'Vista previa PDF' : 'Descargar PDF'}
             </button>
+            {esAdmin && estado === 'GENERADO' && datos.plantilla?.contratante_fijo && (
+              <button onClick={firmarHabitatum} disabled={!!trabajando} className="bg-emerald-700 text-white px-3 py-2 rounded text-sm disabled:opacity-50">
+                {trabajando === 'firmaH' ? 'Firmando…' : 'Firmar con mi firma guardada'}
+              </button>
+            )}
             {o.firmado_path && <button onClick={() => ver(o.firmado_path)} className="border border-green-300 text-green-800 px-3 py-2 rounded text-sm">Ver firmado</button>}
           </div>
         </div>
@@ -299,6 +315,7 @@ export default function PaginaOtrosi() {
         )}
         {estado === 'BORRADOR' && !esAdmin && puedeEditar && !o.solicitado_en && <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">Prepare el otrosí y presione "Enviar a aprobación". El administrador lo aprueba, lo genera y lo firma.</p>}
         {estado === 'FIRMADO' && <p className="text-xs text-green-900 bg-green-50 border border-green-200 rounded p-3">Otrosí firmado: bloqueado. Su valor ya está sumado al valor vigente del contrato.</p>}
+        {estado === 'FIRMADO_HABITATUM' && <p className="text-xs text-emerald-900 bg-emerald-50 border border-emerald-200 rounded p-3">Firmado electrónicamente por HABITATUM: el PDF quedó congelado con la firma y el pie de auditoría. Falta la firma del contratista: descárguelo, hágalo firmar y suba el escaneado abajo. Su valor suma al contrato cuando quede Firmado.</p>}
         {estado === 'GENERADO' && esAdmin && <p className="text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded p-3">Generado. Si guarda cambios vuelve a Borrador y debe generarlo otra vez. Cuando esté firmado, suba el escaneado abajo.</p>}
 
         <p className="text-xs text-neutral-600 bg-hueso border rounded p-3">
@@ -505,7 +522,7 @@ export default function PaginaOtrosi() {
           {cl('VIGENCIA DE LAS DEMÁS CLÁUSULAS') && <EnPdf donde={tituloCl('VIGENCIA DE LAS DEMÁS CLÁUSULAS')}>{cl('VIGENCIA DE LAS DEMÁS CLÁUSULAS').parrafos.map((p, i) => <p key={i}>{p}</p>)}</EnPdf>}
         </Seccion>
 
-        {esAdmin && estado === 'GENERADO' && (
+        {esAdmin && (estado === 'GENERADO' || estado === 'FIRMADO_HABITATUM') && (
           <Seccion titulo="Otrosí firmado" nota="Suba el PDF escaneado con todas las firmas. Al marcarlo como firmado queda bloqueado y su valor se suma al valor vigente.">
             <div className="flex flex-wrap items-center gap-2">
               <input type="file" accept="application/pdf" onChange={(e) => setArchivoFirmado(e.target.files?.[0] || null)} className="text-sm" />
