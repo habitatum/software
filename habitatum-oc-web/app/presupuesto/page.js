@@ -418,8 +418,13 @@ function abrirAgregarItem() {
     );
   }
 
-  const totalPresupuestado = capitulos.reduce((acc, c) => acc + Number(c.valor_presupuestado || 0), 0);
+  // Pedido 02/12/2026: el presupuesto que se muestra es el INICIAL; los adicionales (capítulo ADIC) van aparte.
+  // En lo ejecutado los adicionales sí suman (costo real y base de administración).
+  const esCapAdic = (c) => c.categoria !== 'INDIRECTO' && (String(c.categoria || '').toUpperCase().startsWith('ADIC') || String(c.codigo || '').toUpperCase() === 'ADIC');
+  const totalPresupuestado = capitulos.filter((c) => !esCapAdic(c)).reduce((acc, c) => acc + Number(c.valor_presupuestado || 0), 0);
+  const totalAdicionales = capitulos.filter(esCapAdic).reduce((acc, c) => acc + Number(c.valor_presupuestado || 0), 0);
   const totalEjecutado = capitulos.reduce((acc, c) => acc + sumaEjecutadoCapitulo(c, ejecutados), 0);
+  const ejecutadoAdicionales = capitulos.filter(esCapAdic).reduce((acc, c) => acc + sumaEjecutadoCapitulo(c, ejecutados), 0);
   const anticiposPendientesHoy = pendiente?.anticiposPendientes || 0;
   // Administración = (Costos Directos ejecutados + Anticipos pendientes de
   // amortizar) × % (Proyectos > Editar). Los indirectos no entran en la base.
@@ -480,10 +485,11 @@ function abrirAgregarItem() {
               <Dato label="Valor total presupuesto" valor={formatoPesos(presupuesto.valor_total)} />
             </div>
 
-            <div className="bg-carbon text-hueso rounded-lg p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-              <FilaResumenGrande label="Presupuestado" valor={totalPresupuestado} />
-              <FilaResumenGrande label="Ejecutado (ítems)" valor={totalEjecutado} />
-              <FilaResumenGrande label="Saldo" valor={totalPresupuestado - totalEjecutado} />
+            <div className={`bg-carbon text-hueso rounded-lg p-5 grid grid-cols-1 ${totalAdicionales > 0 ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-4 text-sm`}>
+              <FilaResumenGrande label={totalAdicionales > 0 ? 'Presupuesto inicial' : 'Presupuestado'} valor={totalPresupuestado} />
+              {totalAdicionales > 0 && <FilaResumenGrande label="Adicionales aprobados" valor={totalAdicionales} />}
+              <FilaResumenGrande label={totalAdicionales > 0 ? `Ejecutado (ítems) · adicionales ${formatoPesos(ejecutadoAdicionales)}` : 'Ejecutado (ítems)'} valor={totalEjecutado} />
+              <FilaResumenGrande label={totalAdicionales > 0 ? 'Saldo (inicial + adicionales − ejecutado)' : 'Saldo'} valor={totalPresupuestado + totalAdicionales - totalEjecutado} />
             </div>
 
             <div className={`bg-white rounded-lg shadow-sm border p-5 grid grid-cols-2 ${pctAdmin > 0 ? 'md:grid-cols-2' : ''} gap-4 text-sm`}>

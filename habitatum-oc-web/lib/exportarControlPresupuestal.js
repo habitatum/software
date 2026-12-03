@@ -191,9 +191,18 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
   const sumaIndirectoPorCorte = new Array(numCortes).fill(0);
   let sumaDirectoAcum = 0;
   let sumaIndirectoAcum = 0;
+  // Pedido 02/12/2026 (Casa 101): el presupuesto de TOTAL COSTOS DIRECTOS es el INICIAL; los adicionales
+  // (capítulo ADIC) van en su propia fila. En lo ejecutado los adicionales siguen sumando (costo real y base
+  // de administración) y se muestra el desglose "de los cuales, adicionales".
+  const esCapAdicional = (cap) => cap.categoria !== 'INDIRECTO'
+    && (String(cap.categoria || '').toUpperCase().startsWith('ADIC') || String(cap.codigo || '').toUpperCase() === 'ADIC');
+  let sumaAdic = 0;
+  const sumaAdicPorCorte = new Array(numCortes).fill(0);
+  let sumaAdicAcum = 0;
 
   capitulos.forEach((cap) => {
     const esIndirecto = cap.categoria === 'INDIRECTO';
+    const esAdic = esCapAdicional(cap);
     const filaCap = fila;
 
     hoja.mergeCells(fila, 1, fila, 2);
@@ -210,6 +219,7 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
 
     if (esIndirecto) sumaIndirecto += Number(cap.valor_presupuestado || 0);
     else sumaDirecto += Number(cap.valor_presupuestado || 0);
+    if (esAdic) sumaAdic += Number(cap.valor_presupuestado || 0);
 
     fila += 1;
     const filaInicioItems = fila;
@@ -236,6 +246,7 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
         acumVal += val;
         acumValCapPorCorte[j] += val;
         if (esIndirecto) sumaIndirectoPorCorte[j] += val; else sumaDirectoPorCorte[j] += val;
+        if (esAdic) sumaAdicPorCorte[j] += val;
         const col = colBloqueCorte(j);
         // Cantidad de este corte: la cantidad medida registrada en la app
         // (052). Si no se registró, queda en blanco para llenarla a mano.
@@ -251,6 +262,7 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
       });
       acumValCap += acumVal;
       if (esIndirecto) sumaIndirectoAcum += acumVal; else sumaDirectoAcum += acumVal;
+      if (esAdic) sumaAdicAcum += acumVal;
 
       const colCantAcum = colVrParcialTotalAcum - 2;
       const colUnitAcum = colVrParcialTotalAcum - 1;
@@ -278,7 +290,7 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
     });
 
     const filaFinItems = fila - 1;
-    rangosPorCapitulo.push({ filaInicioItems, filaFinItems, esIndirecto });
+    rangosPorCapitulo.push({ filaInicioItems, filaFinItems, esIndirecto, esAdic });
 
     // Presupuesto: valor fijo (cap.valor_presupuestado), sin fórmula.
     const celdaCapBase = hoja.getCell(filaCap, 6);
@@ -313,49 +325,54 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
 
   // ---------- Totales generales (presupuesto, cada corte y el acumulado) ----------
   fila += 1;
-  const valorTotal = sumaDirecto + sumaIndirecto;
+  const directoInicial = sumaDirecto - sumaAdic;
+  const valorTotal = directoInicial + sumaIndirecto; // presupuesto inicial + indirectos (sin adicionales)
 
   // Fórmula de TOTAL COSTOS DIRECTOS / INDIRECTOS: suma SOLO las filas de
   // ÍTEM de esa categoría (nunca las filas de Capítulo, para no sumar
   // doble), en la columna de valor indicada.
-  function formulaCategoria(colValor, indirecto) {
+  function formulaCategoria(colValor, indirecto, soloAdic = false) {
     const letra = columnaLetra(colValor);
-    const rangos = rangosPorCapitulo.filter((r) => r.esIndirecto === indirecto && r.filaFinItems >= r.filaInicioItems);
+    const rangos = rangosPorCapitulo.filter((r) => (soloAdic ? r.esAdic : r.esIndirecto === indirecto) && r.filaFinItems >= r.filaInicioItems);
     if (rangos.length === 0) return '0';
     return rangos.map((r) => `SUM(${letra}${r.filaInicioItems}:${letra}${r.filaFinItems})`).join('+');
   }
 
+  const hayAdic = sumaAdic > 0 || sumaAdicAcum !== 0;
   const filaDirectos = fila;
-  const filaIndirectos = fila + 1;
-  const filaValorTotal = fila + 2;
+  const filaAdic = hayAdic ? fila + 1 : null;
+  const filaConAdic = hayAdic ? fila + 2 : null;
+  const filaIndirectos = fila + (hayAdic ? 3 : 1);
+  const filaValorTotal = filaIndirectos + 1;
 
   const filasTotales = [
-    { fila: filaDirectos, texto: 'TOTAL COSTOS DIRECTOS =', base: sumaDirecto, porCorte: sumaDirectoPorCorte, acum: sumaDirectoAcum, indirecto: false },
+    { fila: filaDirectos, texto: hayAdic ? 'TOTAL COSTOS DIRECTOS (presupuesto inicial; ejecutado con adicionales) =' : 'TOTAL COSTOS DIRECTOS =', base: directoInicial, porCorte: sumaDirectoPorCorte, acum: sumaDirectoAcum, indirecto: false },
+    ...(hayAdic ? [{ fila: filaAdic, texto: 'ADICIONALES APROBADOS (ejecutado: de los cuales, adicionales) =', base: sumaAdic, porCorte: sumaAdicPorCorte, acum: sumaAdicAcum, indirecto: false, soloAdic: true, suave: true }] : []),
     { fila: filaIndirectos, texto: 'TOTAL COSTOS INDIRECTOS =', base: sumaIndirecto, porCorte: sumaIndirectoPorCorte, acum: sumaIndirectoAcum, indirecto: true },
   ];
-  filasTotales.forEach(({ fila: filaFila, texto, base, porCorte, acum, indirecto }) => {
+  filasTotales.forEach(({ fila: filaFila, texto, base, porCorte, acum, indirecto, soloAdic = false, suave = false }) => {
     hoja.mergeCells(filaFila, 1, filaFila, 5);
     const celdaTexto = hoja.getCell(filaFila, 1);
     celdaTexto.value = texto;
-    estilizarCelda(celdaTexto, { negrita: true, relleno: DORADO, colorTexto: HUESO, numero: false, alineacion: 'right' });
-    [2, 3, 4, 5].forEach((c) => estilizarCelda(hoja.getCell(filaFila, c), { negrita: true, relleno: DORADO, colorTexto: HUESO, numero: false }));
+    estilizarCelda(celdaTexto, { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO, numero: false, alineacion: 'right' });
+    [2, 3, 4, 5].forEach((c) => estilizarCelda(hoja.getCell(filaFila, c), { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO, numero: false }));
 
     // Presupuesto: valor fijo, sin fórmula.
     const celdaBase = hoja.getCell(filaFila, 6);
     celdaBase.value = base;
-    estilizarCelda(celdaBase, { negrita: true, relleno: DORADO, colorTexto: HUESO });
+    estilizarCelda(celdaBase, { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO });
 
     const colsCorteTotal = [];
     porCorte.forEach((valor, j) => {
       const col = colBloqueCorte(j);
       colsCorteTotal.push(col + 2);
-      [col, col + 1].forEach((cc) => estilizarCelda(hoja.getCell(filaFila, cc), { negrita: true, relleno: DORADO, colorTexto: HUESO, numero: false }));
+      [col, col + 1].forEach((cc) => estilizarCelda(hoja.getCell(filaFila, cc), { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO, numero: false }));
       const celda = hoja.getCell(filaFila, col + 2);
-      celda.value = { formula: formulaCategoria(col + 2, indirecto), result: valor };
-      estilizarCelda(celda, { negrita: true, relleno: DORADO, colorTexto: HUESO });
+      celda.value = { formula: formulaCategoria(col + 2, indirecto, soloAdic), result: valor };
+      estilizarCelda(celda, { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO });
     });
 
-    [colVrParcialTotalAcum - 2, colVrParcialTotalAcum - 1].forEach((cc) => estilizarCelda(hoja.getCell(filaFila, cc), { negrita: true, relleno: DORADO, colorTexto: HUESO, numero: false }));
+    [colVrParcialTotalAcum - 2, colVrParcialTotalAcum - 1].forEach((cc) => estilizarCelda(hoja.getCell(filaFila, cc), { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO, numero: false }));
     const celdaAcum = hoja.getCell(filaFila, colVrParcialTotalAcum);
     // Acumulado = suma de los totales de cada corte (fórmula), no vuelve a
     // sumar los ítems otra vez.
@@ -365,8 +382,20 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
     } else {
       celdaAcum.value = 0;
     }
-    estilizarCelda(celdaAcum, { negrita: true, relleno: DORADO, colorTexto: HUESO });
+    estilizarCelda(celdaAcum, { negrita: true, relleno: suave ? GRIS_CALIDO : DORADO, colorTexto: suave ? CARBON : HUESO });
   });
+
+  // Fila informativa: presupuesto inicial + adicionales aprobados (solo en la columna de presupuesto).
+  if (hayAdic) {
+    hoja.mergeCells(filaConAdic, 1, filaConAdic, 5);
+    const ct = hoja.getCell(filaConAdic, 1);
+    ct.value = 'PRESUPUESTO TOTAL CON ADICIONALES (informativo) =';
+    estilizarCelda(ct, { negrita: true, relleno: HUESO, colorTexto: CARBON, numero: false, alineacion: 'right' });
+    [2, 3, 4, 5].forEach((c) => estilizarCelda(hoja.getCell(filaConAdic, c), { negrita: true, relleno: HUESO, colorTexto: CARBON, numero: false }));
+    const cb = hoja.getCell(filaConAdic, 6);
+    cb.value = { formula: `F${filaDirectos}+F${filaAdic}`, result: directoInicial + sumaAdic };
+    estilizarCelda(cb, { negrita: true, relleno: HUESO, colorTexto: CARBON });
+  }
 
   // VALOR TOTAL = TOTAL COSTOS DIRECTOS + TOTAL COSTOS INDIRECTOS (fórmula
   // que referencia esas dos filas de arriba, no vuelve a sumar los ítems).
@@ -435,11 +464,15 @@ export async function exportarControlPresupuestal({ proyecto, presupuesto, capit
       if (pres === null || pres === undefined || pres === '' || acum === null || acum === undefined) continue;
       // Resultado precalculado: así se ve en cualquier visor (iPhone, vista previa),
       // no solo en Excel de computador.
-      const presN = num(pres); const acumN = num(acum);
+      const presN = num(pres);
+      // Fila de directos con adicionales: el % compara lo ejecutado SIN adicionales contra el presupuesto inicial.
+      const restaAdic = hayAdic && (r === filaDirectos || r === filaValorTotal);
+      const acumN = restaAdic && num(acum) !== null ? num(acum) - num(hoja.getCell(filaAdic, colVrParcialTotalAcum).value) : num(acum);
       const pctN = presN && presN > 0 && acumN !== null ? acumN / presN : null;
       const estado = pctN === null ? '' : (pctN > 1 ? '🔴 SOBREGIRO' : (pctN >= 0.9 ? '🟡 ALERTA' : '🟢 OK'));
       const celdaPct = hoja.getCell(r, colPctSemaforo);
-      celdaPct.value = { formula: `IFERROR(IF(${letraPres}${r}>0,${letraAcumSem}${r}/${letraPres}${r},""),"")`, result: pctN === null ? '' : pctN };
+      const numerador = restaAdic ? `(${letraAcumSem}${r}-${letraAcumSem}${filaAdic})` : `${letraAcumSem}${r}`;
+      celdaPct.value = { formula: `IFERROR(IF(${letraPres}${r}>0,${numerador}/${letraPres}${r},""),"")`, result: pctN === null ? '' : pctN };
       estilizarCelda(celdaPct, { alineacion: 'right', numero: false, relleno: estado ? COLORES[estado].fondo : undefined, colorTexto: estado ? COLORES[estado].texto : undefined });
       celdaPct.numFmt = '0.0%';
       const celdaEst = hoja.getCell(r, colEstadoSemaforo);
