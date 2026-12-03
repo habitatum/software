@@ -36,6 +36,7 @@ export async function GET(request, { params }) {
   const buffer = await renderToBuffer(PlantillaOtrosiPDF({ m, borrador: estado === 'BORRADOR' }));
   const nombre = `Otrosí No. ${m.nOt} - Contrato ${m.numero}.pdf`.replace(/[\\/:*?"<>|]/g, '');
   return new Response(buffer, {
-    headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(nombre)}`, 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(nombre)}`, 'Cache-Control': 'no-store',
+      'X-Diag': encodeURIComponent(JSON.stringify({ src: fuente === data ? 'live' : 'snap', og: (fuente.otrosi?.garantias || []).map((g) => g.clave), mg: m.garantias.map((g) => g.amparo.slice(0, 12)) })) },
   });
 }
