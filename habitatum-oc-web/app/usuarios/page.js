@@ -153,6 +153,7 @@ export default function Usuarios() {
                 <option value="admin">Admin</option>
                 <option value="operativo">Operativo</option>
                 <option value="lectura">Lectura</option>
+                <option value="contabilidad">Contabilidad</option>
               </select>
             </div>
             <button className="bg-carbon text-hueso px-4 py-2 rounded text-sm col-span-4">
@@ -185,6 +186,7 @@ export default function Usuarios() {
                         <option value="admin">Admin</option>
                         <option value="operativo">Operativo</option>
                         <option value="lectura">Lectura</option>
+                <option value="contabilidad">Contabilidad</option>
                       </select>
                     </td>
                     <td className="p-3">

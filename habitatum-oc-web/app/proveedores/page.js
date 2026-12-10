@@ -109,7 +109,7 @@ export default function Proveedores() {
       <main className="p-4 sm:p-8 max-w-4xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
           <h1 className="text-2xl font-semibold">Proveedores</h1>
-          {usuario.rol !== 'lectura' && (
+          {['admin', 'operativo'].includes(usuario.rol) && (
             <button onClick={() => (mostrarForm ? cancelar() : abrirCreacion())} className="bg-carbon text-hueso px-4 py-2 rounded text-sm">
               {mostrarForm ? 'Cancelar' : '+ Nuevo proveedor'}
             </button>

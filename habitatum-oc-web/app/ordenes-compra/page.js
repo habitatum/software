@@ -115,7 +115,7 @@ setImputacionCompleta({});
             <h1 className="text-2xl font-semibold">Órdenes de Compra</h1>
             <p className="text-sm text-neutral-500">{proyecto.nombre}</p>
           </div>
-          {usuario.rol !== 'lectura' && (
+          {['admin', 'operativo'].includes(usuario.rol) && (
             <Link href="/ordenes-compra/nueva" className="bg-carbon text-hueso px-4 py-2 rounded text-sm">
               + Nueva Orden de Compra
             </Link>
@@ -126,7 +126,7 @@ setImputacionCompleta({});
         <div className="mb-4"><GastosCajaMenor proyecto={proyecto} plegable esAdmin={usuario?.rol === 'admin'} /></div>
         {/* 082: gastos pedidos para legalizaciones ya cerradas, esperando aprobación. */}
         {usuario?.rol === 'admin' && <AvisoGastosLegalizacion proyectoId={proyecto?.id} />}
-        {usuario && usuario.rol !== 'lectura' && <AvisoAnticiposSinAmortizar proyectoId={proyecto?.id} />}
+        {usuario && ['admin', 'operativo'].includes(usuario.rol) && <AvisoAnticiposSinAmortizar proyectoId={proyecto?.id} />}
 
         <div className="flex gap-3 mb-4">
           <input

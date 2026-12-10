@@ -96,7 +96,7 @@ export default function GastosLegalizacion({ ocId, proyectoId, rol, pagado = 0, 
     setVersion((v) => v + 1);
   }
 
-  if (!oc || oc.origen !== 'CAJA_MENOR' || rol === 'lectura') return null;
+  if (!oc || oc.origen !== 'CAJA_MENOR' || !['admin', 'operativo'].includes(rol)) return null;
   const pendientes = solicitudes.filter((x) => x.estado === 'PENDIENTE');
   const otras = solicitudes.filter((x) => x.estado === 'RECHAZADA');
 

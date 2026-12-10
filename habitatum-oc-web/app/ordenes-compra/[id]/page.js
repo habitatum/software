@@ -160,7 +160,7 @@ export default function DetalleOrdenCompra() {
             )}
             <div className="flex flex-wrap items-center gap-3 mt-1">
               {soportePath && <BotonComprobante ruta={soportePath} texto="Ver factura / comprobante" />}
-              {usuario.rol === 'admin' && (
+              {['admin', 'contabilidad'].includes(usuario.rol) && (
                 <BotonSubirSoporte tipo="OC" id={id} proyectoId={oc.proyecto_id || proyecto?.id} tieneSoporte={!!soportePath} onListo={setSoportePath}
                   texto={soportePath ? '📎 Reemplazar soporte' : '📎 Subir soporte (factura / comprobante)'} />
               )}
@@ -179,7 +179,7 @@ export default function DetalleOrdenCompra() {
                 {eliminando ? 'Eliminando...' : 'Eliminar OC'}
               </button>
             )}
-            {usuario.rol !== 'lectura' && oc.estado === 'VIGENTE' && esDevolucion && oc.contrato_id && (
+            {['admin', 'operativo'].includes(usuario.rol) && oc.estado === 'VIGENTE' && esDevolucion && oc.contrato_id && (
               <Link href={`/contratos/${oc.contrato_id}`} title="Las devoluciones de retenido se corrigen desde su corte"
                 className="border border-neutral-300 px-4 py-2 rounded text-sm hover:bg-neutral-50">
                 Corregir desde el contrato
@@ -191,7 +191,7 @@ export default function DetalleOrdenCompra() {
                 Editar imputación
               </Link>
             )}
-            {usuario.rol !== 'lectura' && oc.estado === 'VIGENTE' && !esDevolucion && (
+            {['admin', 'operativo'].includes(usuario.rol) && oc.estado === 'VIGENTE' && !esDevolucion && (
               <Link href={`/ordenes-compra/${id}/editar`}
                 className="border border-neutral-300 px-4 py-2 rounded text-sm hover:bg-neutral-50">
                 Editar

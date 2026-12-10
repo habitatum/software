@@ -157,7 +157,7 @@ export default function Contratos() {
               </div>
             )}
           </div>
-          {usuario.rol !== 'lectura' && (
+          {['admin', 'operativo'].includes(usuario.rol) && (
             <button
               onClick={() => (mostrarForm ? setMostrarForm(false) : abrirFormulario())}
               className="bg-carbon text-hueso px-4 py-2 rounded text-sm"

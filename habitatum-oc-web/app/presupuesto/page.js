@@ -568,7 +568,7 @@ function abrirAgregarItem() {
 </div>
               )}
 
-              {usuario.rol !== 'lectura' && pendiente && (
+              {['admin', 'operativo'].includes(usuario.rol) && pendiente && (
                 <div className="bg-gris-calido/10 border border-gris-calido/40 rounded p-4 flex items-center justify-between gap-4 flex-wrap">
                   <div className="text-sm">
                     <p className="text-neutral-500">

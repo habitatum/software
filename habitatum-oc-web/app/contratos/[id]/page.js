@@ -164,7 +164,7 @@ export default function DetalleContrato() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            {usuario.rol !== 'lectura' && !editando && !anulado && (
+            {['admin', 'operativo'].includes(usuario.rol) && !editando && !anulado && (
               <button onClick={abrirEdicion} className="border px-4 py-2 rounded text-sm">Editar</button>
             )}
             <Link href={`/contratos/${id}/documento`} className="bg-carbon text-hueso px-4 py-2 rounded text-sm">
