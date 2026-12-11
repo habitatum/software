@@ -205,10 +205,10 @@ export default function ContabilidadOC({ proyecto, ordenes, onCerrar }) {
   }
 
   const guardada = () => { setForm(null); setVersion((v) => v + 1); };
-  const Tarjeta = ({ t, v, cls = '' }) => (
-    <div className="bg-white border rounded-lg px-3 py-2 min-w-0">
+  const Tarjeta = ({ t, v, cls = '', solo = '' }) => (
+    <div className={`bg-white border rounded-lg px-2 sm:px-3 py-1.5 sm:py-2 min-w-0 ${solo}`}>
       <p className="text-[11px] text-neutral-500 truncate">{t}</p>
-      <p className={`text-sm sm:text-base font-semibold truncate ${cls}`}>{v}</p>
+      <p className={`text-xs sm:text-base font-semibold truncate ${cls}`}>{v}</p>
     </div>
   );
 
@@ -225,12 +225,12 @@ export default function ContabilidadOC({ proyecto, ordenes, onCerrar }) {
         </div>
 
         <div className="p-3 sm:p-5 space-y-3 shrink-0 border-b border-dorado/20">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
             <Tarjeta t="Total OC" v={formatoPesos(suma((r) => r.o.total))} />
-            <Tarjeta t="Facturado (Subtotal + IVA)" v={formatoPesos(suma('facturado'))} cls="text-green-800" />
+            <Tarjeta t="Facturado" v={formatoPesos(suma('facturado'))} cls="text-green-800" />
             <Tarjeta t="Por facturar" v={formatoPesos(suma('porFacturar'))} cls="text-red-800" />
-            <Tarjeta t="IVA facturado" v={formatoPesos(suma('iva'))} />
-            <Tarjeta t="Rete Renta" v={formatoPesos(suma('rete'))} />
+            <Tarjeta t="IVA facturado" v={formatoPesos(suma('iva'))} solo="hidden sm:block" />
+            <Tarjeta t="Rete Renta" v={formatoPesos(suma('rete'))} solo="hidden sm:block" />
           </div>
           <div className="flex flex-col sm:flex-row gap-2">
             <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar folio, proveedor, contrato o No. de factura…" className="border rounded px-3 py-2 text-sm flex-1 bg-white" />
@@ -283,7 +283,33 @@ export default function ContabilidadOC({ proyecto, ordenes, onCerrar }) {
                       {ab && (
                         <div className="px-3 pb-3 space-y-3">
                           {lista.length > 0 ? (
-                            <div className="overflow-x-auto">
+                            <>
+                            <div className="md:hidden space-y-2">
+                              {lista.map((f) => (
+                                <div key={f.id} className={`border rounded p-2 text-xs ${f.anulada ? 'opacity-50 line-through' : ''}`}>
+                                  <div className="flex justify-between gap-2 text-sm"><b>{f.numero}</b><span>{fechaCorta(f.fecha)}</span></div>
+                                  {f.observaciones && <p className="text-neutral-500">{f.observaciones}</p>}
+                                  <div className="grid grid-cols-2 gap-x-3 mt-1">
+                                    <span>Subtotal</span><span className="text-right">{formatoPesos(f.subtotal)}</span>
+                                    <span>IVA</span><span className="text-right">{formatoPesos(f.iva)}</span>
+                                    <span>Rete Renta</span><span className="text-right">{formatoPesos(f.rete_renta)}</span>
+                                    <b>Total</b><b className="text-right">{formatoPesos(f.total)}</b>
+                                  </div>
+                                  <div className="flex gap-3 mt-2 no-underline">
+                                    {f.archivo_path ? <button onClick={() => verArchivo(f.archivo_path)} className="underline text-[#6b4a22]">📎 Ver factura</button> : <span className="text-red-700">Sin archivo</span>}
+                                    <span className="flex-1" />
+                                    {!f.anulada && <button onClick={() => setForm({ ocId: o.id, factura: f })} className="underline">Editar</button>}
+                                    {f.anulada ? <button onClick={() => anular(f, false)} className="underline">Restaurar</button> : <button onClick={() => anular(f, true)} className="underline text-red-700">Anular</button>}
+                                  </div>
+                                </div>
+                              ))}
+                              <div className="bg-hueso rounded p-2 text-xs grid grid-cols-2 gap-x-3 font-semibold">
+                                <span>Suma ({r.lista.filter((f) => !f.anulada).length})</span><span className="text-right">{formatoPesos(r.facturado)}</span>
+                                <span className="font-normal">Rete Renta</span><span className="text-right font-normal">{formatoPesos(r.rete)}</span>
+                                <span className="font-normal">{r.estado.k === 'SUPERA' ? 'Supera la OC en' : 'Falta'}</span><span className="text-right font-normal">{formatoPesos(r.estado.k === 'SUPERA' ? r.facturado - n(o.total) : r.porFacturar)}</span>
+                              </div>
+                            </div>
+                            <div className="hidden md:block overflow-x-auto">
                               <table className="w-full text-sm min-w-[720px]">
                                 <thead><tr className="text-[11px] uppercase text-neutral-500 border-b">
                                   <th className="text-left py-1.5">No. factura</th><th className="text-left">Fecha</th><th className="text-right">Subtotal</th><th className="text-right">IVA</th><th className="text-right">Rete Renta</th><th className="text-right">Total</th><th className="text-center">Archivo</th><th />
@@ -319,6 +345,7 @@ export default function ContabilidadOC({ proyecto, ordenes, onCerrar }) {
                                 </tbody>
                               </table>
                             </div>
+                            </>
                           ) : <p className="text-sm text-neutral-500">Esta OC todavía no tiene facturas registradas.</p>}
 
                           {form?.ocId === o.id
