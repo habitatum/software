@@ -9,6 +9,7 @@ import { useProyectoActual } from '@/lib/useProyectoActual';
 import { crearClienteSupabase } from '@/lib/supabaseClient';
 import { formatoPesos } from '@/lib/calculosOC';
 import NavBar from '@/components/NavBar';
+import ContabilidadOC from '@/lib/ContabilidadOC';
 
 export default function ListadoOrdenesCompra() {
   const { usuario, cargando } = useUsuarioActual();
@@ -17,6 +18,7 @@ export default function ListadoOrdenesCompra() {
   // OC incluidas en un corte de cobro cerrado (046): folio → número de corte.
   const [corteDeOC, setCorteDeOC] = useState({});
   const [filtroEstado, setFiltroEstado] = useState('TODAS');
+  const [verContabilidad, setVerContabilidad] = useState(false); // 094
   const [busqueda, setBusqueda] = useState('');
   // 070: retenido, devuelto y descuentos por OC (misma base que retenido_por_devolver_contrato y la Caja).
   const [retenciones, setRetenciones] = useState([]);
@@ -115,12 +117,20 @@ setImputacionCompleta({});
             <h1 className="text-2xl font-semibold">Órdenes de Compra</h1>
             <p className="text-sm text-neutral-500">{proyecto.nombre}</p>
           </div>
-          {['admin', 'operativo'].includes(usuario.rol) && (
-            <Link href="/ordenes-compra/nueva" className="bg-carbon text-hueso px-4 py-2 rounded text-sm">
-              + Nueva Orden de Compra
-            </Link>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {['admin', 'contabilidad'].includes(usuario.rol) && (
+              <button onClick={() => setVerContabilidad(true)} className="border border-dorado text-carbon bg-white hover:bg-dorado/10 px-4 py-2 rounded text-sm">
+                📒 Contabilidad
+              </button>
+            )}
+            {['admin', 'operativo'].includes(usuario.rol) && (
+              <Link href="/ordenes-compra/nueva" className="bg-carbon text-hueso px-4 py-2 rounded text-sm">
+                + Nueva Orden de Compra
+              </Link>
+            )}
+          </div>
         </div>
+        {verContabilidad && <ContabilidadOC proyecto={proyecto} ordenes={ordenes} onCerrar={() => setVerContabilidad(false)} />}
 
         {/* Caja menor pendiente de legalizar (gastos enviados al bot con "CAJA MENOR"). */}
         <div className="mb-4"><GastosCajaMenor proyecto={proyecto} plegable esAdmin={usuario?.rol === 'admin'} /></div>
