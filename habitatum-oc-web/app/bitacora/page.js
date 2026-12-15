@@ -113,7 +113,7 @@ export default function BitacoraDeObra() {
   }
 
   async function eliminarFoto(foto) {
-    if (!confirm('¿Eliminar esta foto de la bitácora? Esta acción no se puede deshacer.')) return;
+    if (!confirm('¿Eliminar esta foto de los avances de obra? Esta acción no se puede deshacer.')) return;
     setEliminandoFotoId(foto.id);
     const supabase = crearClienteSupabase();
     const ruta = rutaStorageDesdeUrl(foto.foto_url);
@@ -174,7 +174,7 @@ export default function BitacoraDeObra() {
       <main className="p-4 sm:p-8 max-w-4xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold">Bitácora de obra</h1>
+            <h1 className="text-2xl font-semibold">Avances de Obra</h1>
             <p className="text-sm text-neutral-500 mt-1">{proyecto.nombre}</p>
           </div>
           {dias.length > 0 && (
@@ -197,7 +197,7 @@ export default function BitacoraDeObra() {
         {!proyecto.telegram_chat_id && (
           <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-lg p-4 text-sm">
             Este proyecto todavía no tiene un grupo de Telegram vinculado. Ve a <strong>Proyectos → Editar</strong>{' '}
-            para vincularlo y que las fotos que el equipo envíe ahí empiecen a llenar esta bitácora automáticamente.
+            para vincularlo y que las fotos que el equipo envíe ahí empiecen a llenar estos avances de obra automáticamente.
           </div>
         )}
 

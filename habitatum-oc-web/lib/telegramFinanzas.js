@@ -381,12 +381,12 @@ async function leerDocumento(ctx, { texto, esCajaMenor, parteArchivo, fecha }) {
 }
 
 // ---------- Mensajes ----------
-export async function procesarMensajeFinanzas(supabase, mensaje, proyecto) {
+export async function procesarMensajeFinanzas(supabase, mensaje, proyecto, threadId = null) {
   const chatId = String(mensaje.chat.id);
   const texto = (mensaje.caption || mensaje.text || '').trim();
   const remitente = [mensaje.from?.first_name, mensaje.from?.last_name].filter(Boolean).join(' ') || mensaje.from?.username || null;
   const responder = (html, extra = {}) =>
-    telegramFetch('sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', reply_to_message_id: mensaje.message_id, ...extra });
+    telegramFetch('sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', reply_to_message_id: mensaje.message_id, ...(threadId ? { message_thread_id: threadId } : {}), ...extra });
 
   // Comandos
   const comando = (mensaje.text || '').split(/[\s@]/)[0].toLowerCase();

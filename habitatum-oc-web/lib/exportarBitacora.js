@@ -196,7 +196,7 @@ function tablaEncabezado(proyecto, logo) {
           }),
         ],
       }),
-      new Paragraph({ children: [new TextRun({ text: 'BITÁCORA DIARIA DE OBRA', bold: true, size: 22, color: CARBON, font: FUENTE })] }),
+      new Paragraph({ children: [new TextRun({ text: 'AVANCES DE OBRA', bold: true, size: 22, color: CARBON, font: FUENTE })] }),
       new Paragraph({ children: [new TextRun({ text: `OBRA: ${proyecto?.nombre || ''}`, bold: true, size: 22, color: CARBON, font: FUENTE })] }),
     ],
   });
@@ -295,7 +295,7 @@ export async function exportarBitacora({ proyecto, dias, fotosPorDia, fechasSele
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Bitácora de Obra - ${proyecto?.nombre || 'Proyecto'}.docx`;
+  a.download = `Avances de Obra - ${proyecto?.nombre || 'Proyecto'}.docx`;
   document.body.appendChild(a);
   a.click();
   a.remove();

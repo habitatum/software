@@ -29,7 +29,8 @@ export default function NavBar({ usuario, proyecto }) {
     { href: '/ordenes-compra', label: 'Órdenes de Compra' },
     { href: '/contratos', label: 'Contratos' },
     { href: '/presupuesto', label: 'Presupuesto' },
-    { href: '/bitacora', label: 'Bitácora' },
+    { href: '/bitacora', label: 'Avances de Obra' },
+    ...(['admin', 'operativo'].includes(usuario?.rol) ? [{ href: '/comites', label: 'Comités de Obra' }] : []),
     { href: '/registro-fotografico', label: 'Registro Fotográfico' },
     { href: '/manual', label: 'Manual' },
     { href: '/proveedores', label: 'Proveedores' },
@@ -40,7 +41,7 @@ export default function NavBar({ usuario, proyecto }) {
   }
   const cuenta = usuario?.rol === 'admin' ? [{ href: '/usuarios', label: 'Usuarios' }, { href: '/mi-firma', label: 'Mi firma' }] : [];
   // Escritorio: los de uso diario a la vista; el resto en "Más" para que la barra nunca se desborde.
-  const secundarios = ['/bitacora', '/registro-fotografico', '/manual', '/proveedores'];
+  const secundarios = ['/bitacora', '/comites', '/registro-fotografico', '/manual', '/proveedores'];
   const principales = enlaces.filter((e) => !secundarios.includes(e.href));
   const mas = enlaces.filter((e) => secundarios.includes(e.href));
   const activo = (href) => pathname === href || pathname.startsWith(`${href}/`);

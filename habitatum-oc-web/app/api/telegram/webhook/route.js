@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { telegramFetch, llamarGemini } from '@/lib/telegramComun';
 import { procesarMensajeFinanzas, procesarCallbackFinanzas } from '@/lib/telegramFinanzas';
+import { procesarMensajeComites, procesarCallbackComites } from '@/lib/telegramComites';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store'; // nunca reutilizar respuestas de Supabase guardadas en caché
@@ -46,10 +47,35 @@ export async function POST(request) {
   return new Response('OK', { status: 200 });
 }
 
+// 095: un grupo por obra con Temas (📸 Avances de Obra · 💰 Finanzas · 📋 Comités). Cada función se vincula a un
+// grupo y, opcionalmente, a un tema (hilo). Hilo NULL = el grupo completo (grupos antiguos sin temas).
+const FUNCIONES = [
+  { funcion: 'FINANZAS', chat: 'telegram_chat_id_finanzas', hilo: 'telegram_thread_finanzas' },
+  { funcion: 'COMITES', chat: 'telegram_chat_id_comites', hilo: 'telegram_thread_comites' },
+  { funcion: 'AVANCES', chat: 'telegram_chat_id', hilo: 'telegram_thread_avances' },
+];
+async function resolverDestino(chatId, threadId) {
+  const { data } = await supabase
+    .from('proyectos')
+    .select('id, nombre, tope_caja_menor, modelo_contratacion, telegram_chat_id, telegram_thread_avances, telegram_chat_id_finanzas, telegram_thread_finanzas, telegram_chat_id_comites, telegram_thread_comites')
+    .or(`telegram_chat_id.eq.${chatId},telegram_chat_id_finanzas.eq.${chatId},telegram_chat_id_comites.eq.${chatId}`);
+  const candidatos = [];
+  for (const p of data || []) {
+    for (const f of FUNCIONES) {
+      if (p[f.chat] !== chatId) continue;
+      const hilo = p[f.hilo] == null ? null : Number(p[f.hilo]);
+      if (hilo !== null && hilo === threadId) candidatos.push({ proyecto: p, funcion: f.funcion, exacto: true });
+      else if (hilo === null) candidatos.push({ proyecto: p, funcion: f.funcion, exacto: false });
+    }
+  }
+  return candidatos.find((c) => c.exacto) || candidatos[0] || ((data || []).length ? { conocido: true } : null);
+}
+
 async function procesarUpdate(update) {
-  // Botones del bot de finanzas (✅ Confirmar / 📂 Capítulo / ❌ Descartar).
+  // Botones: Comités (cm:…) y Finanzas (✅ Confirmar / 📂 Capítulo / ❌ Descartar).
   if (update.callback_query) {
-    await procesarCallbackFinanzas(supabase, update.callback_query);
+    if (String(update.callback_query.data || '').startsWith('cm:')) await procesarCallbackComites(supabase, update.callback_query);
+    else await procesarCallbackFinanzas(supabase, update.callback_query);
     return;
   }
 
@@ -57,44 +83,35 @@ async function procesarUpdate(update) {
   if (!mensaje) return;
   const chat = mensaje.chat;
   const chatId = String(chat.id);
+  const threadId = mensaje.is_topic_message && mensaje.message_thread_id ? Number(mensaje.message_thread_id) : null;
 
-  // ¿Es el grupo de FINANZAS de un proyecto? (facturas → OC, caja menor)
-  const { data: proyectoFinanzas } = await supabase
-    .from('proyectos')
-    .select('id, nombre, tope_caja_menor, modelo_contratacion')
-    .eq('telegram_chat_id_finanzas', chatId)
-    .maybeSingle();
-  if (proyectoFinanzas) {
-    await procesarMensajeFinanzas(supabase, mensaje, proyectoFinanzas);
-    return;
-  }
-
-  // Grupo de BITÁCORA: solo procesa fotos.
-  const esGrupoConocido = await supabase.from('proyectos').select('id').eq('telegram_chat_id', chatId).maybeSingle();
-  if (!esGrupoConocido.data) {
-    // Grupo todavía no vinculado: se registra (con cualquier mensaje) para que el Admin lo vincule desde /proyectos.
+  const destino = await resolverDestino(chatId, threadId);
+  // Grupo con temas ya vinculado, mensaje en el tema General (sin función): se ignora.
+  if (destino?.conocido && !threadId) return;
+  if (!destino || destino.conocido) {
+    // Grupo o tema todavía no vinculado: se registra para que el Admin lo vincule desde /proyectos.
     if (chat.type !== 'private') {
-      await supabase.from('telegram_grupos_pendientes').upsert({ chat_id: chatId, titulo: chat.title || chat.first_name || 'Sin nombre' });
+      const tema = mensaje.forum_topic_created?.name || mensaje.reply_to_message?.forum_topic_created?.name
+        || (threadId ? null : (chat.is_forum ? 'General' : null));
+      const fila = { chat_id: chatId, thread_id: threadId || 0, titulo: chat.title || chat.first_name || 'Sin nombre' };
+      if (tema) fila.tema = tema;
+      await supabase.from('telegram_grupos_pendientes').upsert(fila, { onConflict: 'chat_id,thread_id' });
     }
     return;
   }
-  if (!mensaje.photo || mensaje.photo.length === 0) return;
 
-  const { data: proyecto } = await supabase
-    .from('proyectos')
-    .select('id')
-    .eq('telegram_chat_id', chatId)
-    .maybeSingle();
-
-  if (!proyecto) {
-    // Grupo todavía no vinculado a ningún proyecto: se registra para que el
-    // Admin lo vincule desde /proyectos.
-    await supabase.from('telegram_grupos_pendientes').upsert({
-      chat_id: chatId,
-      titulo: chat.title || chat.first_name || 'Sin nombre',
-    });
+  if (destino.funcion === 'FINANZAS') {
+    await procesarMensajeFinanzas(supabase, mensaje, destino.proyecto, threadId);
     return;
   }
+  if (destino.funcion === 'COMITES') {
+    await procesarMensajeComites(supabase, mensaje, destino.proyecto, threadId);
+    return;
+  }
+
+  // AVANCES DE OBRA (antes Bitácora): solo procesa fotos.
+  if (!mensaje.photo || mensaje.photo.length === 0) return;
+  const proyecto = destino.proyecto;
 
   // Telegram entrega varias resoluciones de la misma foto; la última del
   // arreglo es siempre la de mejor calidad.

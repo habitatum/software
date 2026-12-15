@@ -226,41 +226,49 @@ export default function SeleccionarProyecto() {
   useEffect(() => { if (usuario) cargar(); }, [usuario]); // eslint-disable-line
   useEffect(() => { if (usuario?.rol === 'admin') cargarGruposPendientes(); }, [usuario]); // eslint-disable-line
 
-  // Vincula un grupo pendiente a una obra con un uso explícito (Bitácora o Finanzas).
-  // Pide confirmación nombrando el uso y avisa si reemplaza el grupo actual de esa obra.
+  // 095: vincula un grupo (o un tema de un grupo con temas) a una obra con un uso: Avances de Obra, Finanzas o Comités.
+  const USOS = {
+    AVANCES: { chat: 'telegram_chat_id', hilo: 'telegram_thread_avances', nombre: 'AVANCES DE OBRA (fotos de avance)', corto: 'avances de obra' },
+    FINANZAS: { chat: 'telegram_chat_id_finanzas', hilo: 'telegram_thread_finanzas', nombre: 'FINANZAS (facturas → Órdenes de Compra)', corto: 'finanzas' },
+    COMITES: { chat: 'telegram_chat_id_comites', hilo: 'telegram_thread_comites', nombre: 'COMITÉS DE OBRA', corto: 'comités' },
+  };
+  const claveGrupo = (g) => `${g.chat_id}:${g.thread_id || 0}`;
+  const nombreGrupo = (g) => `${g.titulo}${g.thread_id ? ` › ${g.tema || `tema ${g.thread_id}`}` : (g.tema ? ` › ${g.tema}` : '')}`;
   async function vincularGrupo(grupo, proyectoId, tipo) {
     const p = proyectos.find((x) => x.id === proyectoId);
     if (!p) { alert('Elige primero la obra.'); return; }
-    const esFinanzas = tipo === 'FINANZAS';
-    const uso = esFinanzas ? 'FINANZAS (facturas → Órdenes de Compra)' : 'BITÁCORA (fotos de avance)';
-    const actual = esFinanzas ? p.telegram_chat_id_finanzas : p.telegram_chat_id;
-    const aviso = actual ? `\n\nATENCIÓN: ${p.nombre} ya tiene un grupo de ${esFinanzas ? 'finanzas' : 'bitácora'}; se reemplazará por este.` : '';
-    if (!window.confirm(`¿Vincular "${grupo.titulo}" como ${uso} de ${p.nombre}?${aviso}`)) return;
-    setVinculando(grupo.chat_id);
+    const u = USOS[tipo];
+    const aviso = p[u.chat] ? `\n\nATENCIÓN: ${p.nombre} ya tiene un grupo de ${u.corto}; se reemplazará por este.` : '';
+    if (!window.confirm(`¿Vincular "${nombreGrupo(grupo)}" como ${u.nombre} de ${p.nombre}?${aviso}`)) return;
+    setVinculando(claveGrupo(grupo));
     const supabase = crearClienteSupabase();
-    const columna = esFinanzas ? 'telegram_chat_id_finanzas' : 'telegram_chat_id';
-    const { data: filas, error: err } = await supabase.from('proyectos').update({ [columna]: grupo.chat_id }).eq('id', proyectoId).select('id');
+    const { data: filas, error: err } = await supabase.from('proyectos')
+      .update({ [u.chat]: grupo.chat_id, [u.hilo]: grupo.thread_id ? grupo.thread_id : null })
+      .eq('id', proyectoId).select('id');
     if (err || !filas?.length) {
       alert('No se pudo vincular: ' + (err?.message || 'la obra no se actualizó (revisa que tengas rol de administrador).'));
       setVinculando(null);
       return;
     }
-    if (esFinanzas) await activarBotonesBot();
+    if (tipo !== 'AVANCES') await activarBotonesBot();
     // Solo sale de pendientes si la vinculación quedó guardada.
-    await supabase.from('telegram_grupos_pendientes').delete().eq('chat_id', grupo.chat_id);
+    await supabase.from('telegram_grupos_pendientes').delete().eq('chat_id', grupo.chat_id).eq('thread_id', grupo.thread_id || 0);
     cargar();
     cargarGruposPendientes();
     setVinculando(null);
   }
 
-  async function desvincularGrupo(proyectoId, e, tipo = 'BITACORA') {
+  async function desvincularGrupo(proyectoId, e, tipo = 'AVANCES') {
     e.stopPropagation();
-    const texto = tipo === 'FINANZAS'
-      ? '¿Desvincular el grupo de FINANZAS? Las OC ya creadas no se pierden.'
-      : '¿Desvincular el grupo de Telegram de este proyecto? Las fotos que ya se recibieron no se pierden.';
-    if (!window.confirm(texto)) return;
+    const textos = {
+      FINANZAS: '¿Desvincular el grupo de FINANZAS? Las OC ya creadas no se pierden.',
+      COMITES: '¿Desvincular el grupo de COMITÉS? Los comités ya registrados no se pierden.',
+      AVANCES: '¿Desvincular el grupo de AVANCES DE OBRA? Las fotos que ya se recibieron no se pierden.',
+    };
+    if (!window.confirm(textos[tipo])) return;
+    const u = USOS[tipo];
     const supabase = crearClienteSupabase();
-    await supabase.from('proyectos').update(tipo === 'FINANZAS' ? { telegram_chat_id_finanzas: null } : { telegram_chat_id: null }).eq('id', proyectoId);
+    await supabase.from('proyectos').update({ [u.chat]: null, [u.hilo]: null }).eq('id', proyectoId);
     cargar();
   }
   // Activa los botones (callback_query) del bot de finanzas en el webhook de Telegram.
@@ -398,7 +406,7 @@ export default function SeleccionarProyecto() {
       return;
     }
     if (!window.confirm(
-      `Esta acción es IRREVERSIBLE.\n\nSe eliminará para siempre el proyecto "${p.nombre}" y TODO lo que contiene: Contratos, Órdenes de Compra, ítems, pagos, Presupuesto, Cortes de Control Presupuestal y Bitácora.\n\n¿Confirmas que quieres eliminarlo definitivamente?`
+      `Esta acción es IRREVERSIBLE.\n\nSe eliminará para siempre el proyecto "${p.nombre}" y TODO lo que contiene: Contratos, Órdenes de Compra, ítems, pagos, Presupuesto, Cortes de Control Presupuestal y Avances de Obra.\n\n¿Confirmas que quieres eliminarlo definitivamente?`
     )) {
       return;
     }
@@ -567,7 +575,7 @@ export default function SeleccionarProyecto() {
                       <p className="text-sm font-semibold text-red-700">Eliminar &quot;{p.nombre}&quot; definitivamente</p>
                       <p className="text-xs text-neutral-600">
                         Esto borra para siempre este proyecto y TODO lo que contiene: Contratos, Órdenes de
-                        Compra, ítems, pagos, Presupuesto, Cortes de Control Presupuestal y Bitácora. No se
+                        Compra, ítems, pagos, Presupuesto, Cortes de Control Presupuestal y Avances de Obra. No se
                         puede deshacer.
                       </p>
                       <p className="text-xs text-neutral-600">
@@ -627,30 +635,20 @@ export default function SeleccionarProyecto() {
                       {!p.mostrar_marca_habitatum && (
                         <p className="text-xs text-dorado mt-2">Sin marca HABITATUM en documentos</p>
                       )}
-                      {p.telegram_chat_id ? (
-                        <div className="flex items-center gap-2 mt-2">
-                          <p className="text-xs text-green-700">Grupo de bitácora vinculado (fotos de avance)</p>
-                          {usuario.rol === 'admin' && (
-                            <button onClick={(e) => desvincularGrupo(p.id, e)} className="text-xs text-neutral-400 hover:text-red-600 underline">
-                              Desvincular
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-neutral-400 mt-2">Sin grupo de bitácora vinculado</p>
-                      )}
-                      {(p.telegram_chat_id_finanzas ? (
-                        <div className="flex items-center gap-2 mt-1">
-                          <p className="text-xs text-green-700">Grupo de finanzas vinculado (facturas → OC)</p>
-                          {usuario.rol === 'admin' && (
-                            <button onClick={(e) => desvincularGrupo(p.id, e, 'FINANZAS')} className="text-xs text-neutral-400 hover:text-red-600 underline">
-                              Desvincular
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-neutral-400 mt-1">Sin grupo de finanzas vinculado</p>
-                      ))}
+                      {['AVANCES', 'FINANZAS', 'COMITES'].map((t) => {
+                        const u = USOS[t];
+                        const etiquetas = { AVANCES: 'Avances de Obra', FINANZAS: 'Finanzas', COMITES: 'Comités' };
+                        return p[u.chat] ? (
+                          <div key={t} className="flex items-center gap-2 mt-1">
+                            <p className="text-xs text-green-700">Telegram · {etiquetas[t]} vinculado{p[u.hilo] ? ' (tema)' : ''}</p>
+                            {usuario.rol === 'admin' && (
+                              <button onClick={(e) => desvincularGrupo(p.id, e, t)} className="text-xs text-neutral-400 hover:text-red-600 underline">Desvincular</button>
+                            )}
+                          </div>
+                        ) : (
+                          <p key={t} className="text-xs text-neutral-400 mt-1">Telegram · Sin {etiquetas[t]}</p>
+                        );
+                      })}
                     </>
                   )}
                 </div>
@@ -664,38 +662,35 @@ export default function SeleccionarProyecto() {
 
         {usuario.rol === 'admin' && gruposPendientes.length > 0 && (
           <div className="bg-hueso rounded-lg p-5 mb-6">
-            <h2 className="font-medium mb-1">Grupos de Telegram por vincular</h2>
+            <h2 className="font-medium mb-1">Grupos y temas de Telegram por vincular</h2>
             <p className="text-xs text-neutral-500 mb-3">
-              Estos grupos le escribieron al bot pero todavía no están asignados. Elige el proyecto y el uso:
-              <strong> Bitácora</strong> (fotos de avance) o <strong>Finanzas</strong> (facturas que se convierten en Órdenes de Compra
-              y gastos de caja menor).
+              Estos grupos (o temas de un grupo con temas) le escribieron al bot pero todavía no están asignados. Elige la obra y el uso:
+              <strong> Avances de Obra</strong> (fotos de avance), <strong>Finanzas</strong> (facturas → Órdenes de Compra y caja menor)
+              o <strong>Comités</strong> (comités de obra).
             </p>
             <div className="space-y-2">
               {gruposPendientes.map((g) => (
-                <div key={g.chat_id} className="bg-white rounded border p-3 space-y-2">
-                  <p className="text-sm font-medium">{g.titulo}</p>
+                <div key={claveGrupo(g)} className="bg-white rounded border p-3 space-y-2">
+                  <p className="text-sm font-medium">{g.titulo}{(g.thread_id || g.tema) ? <span className="text-dorado"> › {g.tema || `Tema ${g.thread_id}`}</span> : null}</p>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <select
-                      value={obraElegida[g.chat_id] || ''}
-                      disabled={vinculando === g.chat_id}
-                      onChange={(e) => setObraElegida({ ...obraElegida, [g.chat_id]: e.target.value })}
+                      value={obraElegida[claveGrupo(g)] || ''}
+                      disabled={vinculando === claveGrupo(g)}
+                      onChange={(e) => setObraElegida({ ...obraElegida, [claveGrupo(g)]: e.target.value })}
                       className="border rounded px-2 py-1.5 text-sm sm:flex-1"
                       aria-label={`Obra para el grupo ${g.titulo}`}
                     >
                       <option value="" disabled>1. Elige la obra…</option>
                       {proyectos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
                     </select>
-                    <div className="flex gap-2">
-                      <button
-                        disabled={!obraElegida[g.chat_id] || vinculando === g.chat_id}
-                        onClick={() => vincularGrupo(g, obraElegida[g.chat_id], 'BITACORA')}
-                        className="border border-carbon text-carbon px-3 py-1.5 rounded text-sm disabled:opacity-40 whitespace-nowrap"
-                      >2. Vincular como Bitácora</button>
-                      <button
-                        disabled={!obraElegida[g.chat_id] || vinculando === g.chat_id}
-                        onClick={() => vincularGrupo(g, obraElegida[g.chat_id], 'FINANZAS')}
-                        className="bg-carbon text-hueso px-3 py-1.5 rounded text-sm disabled:opacity-40 whitespace-nowrap"
-                      >2. Vincular como Finanzas</button>
+                    <div className="flex gap-2 flex-wrap">
+                      {[['AVANCES', '📸 Avances de Obra'], ['FINANZAS', '💰 Finanzas'], ['COMITES', '📋 Comités']].map(([t, txt]) => (
+                        <button key={t}
+                          disabled={!obraElegida[claveGrupo(g)] || vinculando === claveGrupo(g)}
+                          onClick={() => vincularGrupo(g, obraElegida[claveGrupo(g)], t)}
+                          className="border border-carbon text-carbon px-3 py-1.5 rounded text-sm disabled:opacity-40 whitespace-nowrap hover:bg-carbon hover:text-hueso"
+                        >2. {txt}</button>
+                      ))}
                     </div>
                   </div>
                 </div>

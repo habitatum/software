@@ -174,7 +174,7 @@ export default function Usuarios() {
 
         <div className="bg-white rounded-lg shadow-sm border overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-gris-calido/30 text-left"><tr><th className="p-3">Nombre</th><th className="p-3">Correo / Usuario</th><th className="p-3">Rol</th><th className="p-3">Estado</th><th className="p-3">Bitácora</th><th className="p-3">Acciones</th></tr></thead>
+            <thead className="bg-gris-calido/30 text-left"><tr><th className="p-3">Nombre</th><th className="p-3">Correo / Usuario</th><th className="p-3">Rol</th><th className="p-3">Estado</th><th className="p-3">Avances de Obra</th><th className="p-3">Acciones</th></tr></thead>
             <tbody>
               {usuarios.map((u) => (
                 <Fragment key={u.id}>
