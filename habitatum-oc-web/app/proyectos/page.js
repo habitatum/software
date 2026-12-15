@@ -211,6 +211,7 @@ export default function SeleccionarProyecto() {
   const [gruposPendientes, setGruposPendientes] = useState([]);
   const [vinculando, setVinculando] = useState(null); // chat_id que se está vinculando
   const [obraElegida, setObraElegida] = useState({}); // chat_id -> proyecto elegido
+  const [usoElegido, setUsoElegido] = useState({}); // 095: uso elegido por grupo/tema antes de Aceptar
 
   async function cargar() {
     const supabase = crearClienteSupabase();
@@ -238,8 +239,6 @@ export default function SeleccionarProyecto() {
     const p = proyectos.find((x) => x.id === proyectoId);
     if (!p) { alert('Elige primero la obra.'); return; }
     const u = USOS[tipo];
-    const aviso = p[u.chat] ? `\n\nATENCIÓN: ${p.nombre} ya tiene un grupo de ${u.corto}; se reemplazará por este.` : '';
-    if (!window.confirm(`¿Vincular "${nombreGrupo(grupo)}" como ${u.nombre} de ${p.nombre}?${aviso}`)) return;
     setVinculando(claveGrupo(grupo));
     const supabase = crearClienteSupabase();
     const { data: filas, error: err } = await supabase.from('proyectos')
@@ -256,6 +255,7 @@ export default function SeleccionarProyecto() {
     cargar();
     cargarGruposPendientes();
     setVinculando(null);
+    alert(`✅ "${nombreGrupo(grupo)}" quedó vinculado como ${u.nombre} de ${p.nombre}.`);
   }
 
   async function desvincularGrupo(proyectoId, e, tipo = 'AVANCES') {
@@ -683,16 +683,35 @@ export default function SeleccionarProyecto() {
                       <option value="" disabled>1. Elige la obra…</option>
                       {proyectos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
                     </select>
-                    <div className="flex gap-2 flex-wrap">
+                    <div className="flex gap-1 flex-wrap items-center">
+                      <span className="text-xs text-neutral-500 mr-1">2. Uso:</span>
                       {[['AVANCES', '📸 Avances de Obra'], ['FINANZAS', '💰 Finanzas'], ['COMITES', '📋 Comités']].map(([t, txt]) => (
-                        <button key={t}
-                          disabled={!obraElegida[claveGrupo(g)] || vinculando === claveGrupo(g)}
-                          onClick={() => vincularGrupo(g, obraElegida[claveGrupo(g)], t)}
-                          className="border border-carbon text-carbon px-3 py-1.5 rounded text-sm disabled:opacity-40 whitespace-nowrap hover:bg-carbon hover:text-hueso"
-                        >2. {txt}</button>
+                        <button key={t} type="button"
+                          disabled={vinculando === claveGrupo(g)}
+                          onClick={() => setUsoElegido({ ...usoElegido, [claveGrupo(g)]: t })}
+                          className={`border px-3 py-1.5 rounded text-sm whitespace-nowrap ${usoElegido[claveGrupo(g)] === t ? 'bg-carbon text-hueso border-carbon' : 'border-neutral-300 text-carbon hover:border-carbon'}`}
+                        >{txt}</button>
                       ))}
                     </div>
                   </div>
+                  {(() => {
+                    const k = claveGrupo(g); const p = proyectos.find((x) => x.id === obraElegida[k]); const t = usoElegido[k];
+                    const listo = p && t;
+                    return (
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 justify-between border-t pt-2">
+                        <p className="text-xs text-neutral-600">
+                          {listo
+                            ? <>Se vinculará como <b>{USOS[t].nombre}</b> de <b>{p.nombre}</b>.{p[USOS[t].chat] ? <span className="text-amber-800"> Reemplaza el grupo de {USOS[t].corto} que tiene hoy esa obra.</span> : null}</>
+                            : 'Elija la obra y el uso, y luego presione Aceptar.'}
+                        </p>
+                        <button type="button" disabled={!listo || vinculando === k}
+                          onClick={() => vincularGrupo(g, p.id, t)}
+                          className="bg-dorado text-carbon font-medium px-4 py-1.5 rounded text-sm disabled:opacity-40 whitespace-nowrap">
+                          {vinculando === k ? 'Vinculando…' : '3. ✅ Aceptar'}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
