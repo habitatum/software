@@ -32,10 +32,13 @@ export async function POST(request) {
       { command: 'estado', description: 'Caja menor acumulada del proyecto' },
       { command: 'cerrarcaja', description: 'Legalizar la caja menor ahora' },
       { command: 'ayuda', description: 'Cómo registrar facturas y gastos' },
+      { command: 'iniciocomite', description: 'Abrir un comité de obra (tema Comités)' },
+      { command: 'cerrarcomite', description: 'Cerrar el comité y cargarlo en la App' },
     ],
   });
   const despues = (await telegramFetch('getWebhookInfo', {}))?.result || {};
-  const gemini = await probarModelosGemini();
+  // La prueba de Gemini es lenta: solo en el diagnóstico ("Revisar conexión del bot"), no al vincular un grupo.
+  const gemini = new URL(request.url).searchParams.get('diagnostico') ? await probarModelosGemini() : null;
   return Response.json({
     ok: !!res?.ok, webhook: url, descripcion: res?.description, comandos: !!comandos?.ok,
     bot: bot?.result ? { usuario: '@' + bot.result.username, lee_todos_los_mensajes_de_grupos: !!bot.result.can_read_all_group_messages } : null,

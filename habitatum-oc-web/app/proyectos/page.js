@@ -272,10 +272,10 @@ export default function SeleccionarProyecto() {
     cargar();
   }
   // Activa los botones (callback_query) del bot de finanzas en el webhook de Telegram.
-  async function activarBotonesBot() {
+  async function activarBotonesBot(diagnostico = false) {
     const supabase = crearClienteSupabase();
     const { data: { session } } = await supabase.auth.getSession();
-    const res = await fetch('/api/telegram/configurar', { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
+    const res = await fetch(`/api/telegram/configurar${diagnostico ? '?diagnostico=1' : ''}`, { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token || ''}` } });
     const j = await res.json().catch(() => ({}));
     if (!j.ok) alert('El grupo quedó vinculado, pero no se pudieron activar los botones del bot: ' + (j.error || j.descripcion || res.status));
     return j;
@@ -283,7 +283,7 @@ export default function SeleccionarProyecto() {
   const [diagnostico, setDiagnostico] = useState(null);
   async function revisarBot() {
     setDiagnostico({ cargando: true });
-    const j = await activarBotonesBot();
+    const j = await activarBotonesBot(true);
     setDiagnostico(j || { error: 'Sin respuesta' });
     cargarGruposPendientes();
   }

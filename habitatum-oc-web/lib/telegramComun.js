@@ -92,18 +92,18 @@ export const geminiSaturado = () => /503|high demand|429|overloaded|UNAVAILABLE|
 // Prueba rápida de la llave con cada modelo (para el diagnóstico en /proyectos).
 export async function probarModelosGemini() {
   if (!GEMINI_API_KEY) return [{ modelo: '-', estado: 'Falta GEMINI_API_KEY en Vercel' }];
-  const out = [];
-  for (const modelo of MODELOS_GEMINI) {
+  // En paralelo y con tiempo límite, para no pasar del límite de Vercel.
+  return Promise.all(MODELOS_GEMINI.map(async (modelo) => {
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${GEMINI_API_KEY}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Responde solo: OK' }] }] }) }
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: 'Responde solo: OK' }] }] }),
+          signal: AbortSignal.timeout(20000) }
       );
       const t = (await res.text()).replace(/\s+/g, ' ');
-      out.push({ modelo, estado: res.ok ? 'OK ✅' : `${res.status} ${t.slice(0, 140)}` });
-    } catch (e) { out.push({ modelo, estado: 'Error: ' + e.message }); }
-  }
-  return out;
+      return { modelo, estado: res.ok ? 'OK ✅' : `${res.status} ${t.slice(0, 140)}` };
+    } catch (e) { return { modelo, estado: 'Error: ' + e.message }; }
+  }));
 }
 
 export function parsearJSON(texto) {
