@@ -26,8 +26,10 @@ const e = StyleSheet.create({
   tr: { flexDirection: 'row', paddingVertical: 3, paddingHorizontal: 2, borderBottomWidth: 0.5, borderBottomColor: HUESO },
   trAlt: { flexDirection: 'row', paddingVertical: 3, paddingHorizontal: 2, borderBottomWidth: 0.5, borderBottomColor: HUESO, backgroundColor: HUESO_CLARO },
   tt: { flexDirection: 'row', paddingVertical: 4, paddingHorizontal: 2, backgroundColor: HUESO, fontFamily: 'Helvetica-Bold', borderTopWidth: 1, borderTopColor: COLOR_DORADO },
-  cDesc: { width: '34%', paddingRight: 3 }, cUnd: { width: '5%' },
-  cN: { width: '8.5%', textAlign: 'right' }, cV: { width: '10%', textAlign: 'right' },
+  // Tabla para el contratista: Ítem · Und · Contratado · Vr. unit. · Este corte · Valor corte (sin anterior, acumulado,
+  // saldo ni alertas de sobreejecución, que son control interno y quedan solo en la app).
+  cDesc: { width: '46%', paddingRight: 3 }, cUnd: { width: '6%' },
+  cN: { width: '11%', textAlign: 'right' }, cV: { width: '13%', textAlign: 'right' },
   corte: { backgroundColor: '#f3e9dc', fontFamily: 'Helvetica-Bold' },
   resumen: { flexDirection: 'row', gap: 8, marginTop: 8 },
   resFila: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 2.5, paddingHorizontal: 6 },
@@ -55,19 +57,15 @@ function Tabla({ filas, titulo }) {
       <Text style={e.seccion}>{titulo}</Text>
       <View style={e.th} fixed>
         <Text style={e.cDesc}>Ítem</Text><Text style={e.cUnd}>Und</Text>
-        <Text style={e.cN}>Contratado</Text><Text style={e.cN}>Anterior</Text><Text style={e.cN}>Este corte</Text>
-        <Text style={e.cN}>Acumulado</Text><Text style={e.cN}>Saldo</Text><Text style={e.cV}>Vr. unit.</Text><Text style={e.cV}>Valor corte</Text>
+        <Text style={e.cN}>Contratado</Text><Text style={e.cV}>Vr. unit.</Text><Text style={e.cN}>Este corte</Text><Text style={e.cV}>Valor corte</Text>
       </View>
       {filas.map((f, i) => (
         <View key={i} style={i % 2 ? e.trAlt : e.tr} wrap={false}>
           <Text style={e.cDesc}>{f.descripcion.length > 150 ? f.descripcion.slice(0, 150) + '…' : f.descripcion}</Text>
           <Text style={e.cUnd}>{f.unidad || ''}</Text>
           <Text style={e.cN}>{cant(f.contratado)}</Text>
-          <Text style={e.cN}>{cant(f.anterior)}</Text>
-          <Text style={[e.cN, e.corte]}>{cant(f.cantidad)}</Text>
-          <Text style={[e.cN, f.excede ? { color: ROJO, fontFamily: 'Helvetica-Bold' } : null]}>{cant(f.acumulado)}</Text>
-          <Text style={[e.cN, f.excede ? { color: ROJO } : null]}>{f.contratado == null ? '—' : cant(f.contratado - f.acumulado)}</Text>
           <Text style={e.cV}>{pesos(f.valor_unitario)}</Text>
+          <Text style={[e.cN, e.corte]}>{cant(f.cantidad)}</Text>
           <Text style={[e.cV, { fontFamily: 'Helvetica-Bold' }]}>{pesos(f.valor)}</Text>
         </View>
       ))}
@@ -142,7 +140,6 @@ export default function PlantillaCortePDF({ d }) {
   const contratante = marca ? 'HABITATUM S.A.S.' : (proyecto?.nombre_emisor || 'Contratante');
   const delContrato = filas.filter((f) => !f.es_adicional);
   const adicionales = filas.filter((f) => f.es_adicional);
-  const excedidos = filas.filter((f) => f.excede);
   const estado = corte.estado === 'APROBADO' ? `Aprobado · ${corte.folio || ''}` : 'BORRADOR (sin aprobar)';
 
   return (
@@ -183,11 +180,6 @@ export default function PlantillaCortePDF({ d }) {
           <View style={[e.bloque, { flex: 1.3, padding: 6 }]}>
             <Text style={{ fontFamily: 'Helvetica-Bold', marginBottom: 3 }}>Observaciones</Text>
             {corte.notas ? <Text style={e.nota}>{corte.notas}</Text> : null}
-            {excedidos.length > 0 && (
-              <Text style={[e.nota, { color: ROJO }]}>
-                {excedidos.length} ítem(s) superan la cantidad contratada. Requiere verificación de medición u otrosí.
-              </Text>
-            )}
             <Text style={[e.nota, { marginTop: 4 }]}>
               El pago se realiza mediante la Orden de Compra
               correspondiente, descontando la amortización del anticipo y la retención pactadas.
